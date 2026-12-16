@@ -1,0 +1,29 @@
+---
+import '@fontsource-variable/instrument-sans';
+import '../styles/base.css';
+interface Props { title: string; current: string }
+const { title, current } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const links = [
+  ['a', 'A', 'Tableur'],
+  ['b', 'B', 'Calculette'],
+  ['c', 'C', 'Assistant'],
+  ['d', 'D', 'Carte'],
+];
+---
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · Distances (proto)</title>
+    <slot name="head" />
+  </head>
+  <body>
+    <slot />
+    <nav class="protonav" aria-label="Prototypes">
+      <a href={`${base}/`} aria-current={current === 'index' ? 'page' : undefined}>Sommaire</a>
+      {links.map(([k, l, n]) => <a href={`${base}/proto/${k}`} aria-current={current === k ? 'page' : undefined}><b>{l}</b>{n}</a>)}
+    </nav>
+  </body>
+</html>

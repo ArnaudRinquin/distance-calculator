@@ -1,0 +1,534 @@
+---
+import Proto from '../../layouts/Proto.astro';
+import '@fontsource-variable/bricolage-grotesque';
+---
+<Proto title="C · Assistant" current="c">
+  <div class="wiz">
+    <aside class="rail">
+      <p class="product">Distances<br /><span>par lot</span></p>
+      <ol class="steps" id="steps"></ol>
+      <div class="rail-foot">
+        <p id="saved"></p>
+        <button class="link" id="json-out">Exporter la sauvegarde</button>
+        <button class="link" id="json-in">Restaurer…</button>
+        <button class="link" id="restart">Recommencer</button>
+        <label class="prov"><input type="checkbox" id="live" /> API gratuites (BAN + OSRM)</label>
+      </div>
+    </aside>
+    <main class="stage" id="stage" tabindex="-1"></main>
+  </div>
+</Proto>
+
+<style is:global>
+  :root {
+    --bg: oklch(97.8% 0.006 320);
+    --panel: oklch(99.3% 0.003 320);
+    --line: oklch(90% 0.012 320);
+    --ink: oklch(23% 0.03 320);
+    --ink-2: oklch(48% 0.025 320);
+    --accent: oklch(44% 0.14 330);
+    --accent-soft: oklch(94% 0.03 330);
+    --road: oklch(46% 0.15 330);
+    --air: oklch(52% 0.1 135);
+    --good: oklch(55% 0.12 150);
+    --warn: oklch(66% 0.14 70);
+    --bad: oklch(53% 0.19 27);
+    --focus: var(--accent);
+    --display: 'Bricolage Grotesque Variable', sans-serif;
+  }
+  body { background: var(--bg); color: var(--ink); font: 14.5px/1.5 'Instrument Sans Variable', sans-serif; }
+  .wiz { display: grid; grid-template-columns: 260px 1fr; min-height: 100dvh; }
+  .rail { background: var(--ink); color: oklch(92% 0.01 320); padding: 28px 22px; display: flex; flex-direction: column; gap: 32px; position: sticky; top: 0; height: 100dvh; }
+  .product { font: 700 22px/1 var(--display); margin: 0; letter-spacing: -0.02em; }
+  .product span { font-weight: 400; color: oklch(72% 0.06 330); }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: s; }
+  .steps li { counter-increment: s; }
+  .steps button { width: 100%; display: grid; grid-template-columns: 28px 1fr; gap: 0 10px; align-items: center; text-align: left; background: none; border: 0; color: inherit; padding: 10px 8px; border-radius: 8px; }
+  .steps button::before { content: counter(s); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 12px var(--display); border: 1.5px solid oklch(45% 0.03 320); }
+  .steps .done button::before { content: '✓'; background: oklch(72% 0.08 330); border-color: transparent; color: var(--ink); }
+  .steps .cur button { background: oklch(31% 0.04 320); }
+  .steps .cur button::before { background: oklch(96% 0.01 320); color: var(--ink); border-color: transparent; }
+  .steps button[disabled] { opacity: .4; cursor: default; }
+  .steps b { font-weight: 600; font-size: 14px; }
+  .steps small { font-size: 12px; color: oklch(70% 0.03 320); }
+  .rail-foot { margin-top: auto; display: grid; gap: 6px; font-size: 12px; color: oklch(70% 0.03 320); }
+  .rail-foot p { margin: 0 0 6px; }
+  .link { background: none; border: 0; color: oklch(86% 0.03 330); text-align: left; padding: 2px 0; font-size: 13px; }
+  .link:hover { color: white; text-decoration: underline; }
+  .prov { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; color: oklch(82% 0.02 320); }
+
+  .stage { padding: clamp(28px, 4vw, 56px) clamp(24px, 4vw, 64px) 110px; max-width: 1120px; outline: none; }
+  .stage > * { animation: in .45s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes in { from { opacity: 0; translate: 0 8px; } }
+  .eyebrow { font-size: 12px; font-weight: 600; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; margin: 0 0 6px; }
+  h1 { font: 650 clamp(26px, 3vw, 36px)/1.1 var(--display); margin: 0 0 8px; letter-spacing: -0.025em; }
+  .lede { color: var(--ink-2); margin: 0 0 28px; max-width: 62ch; }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 9px; padding: 9px 16px; font-weight: 600; font-size: 14px; }
+  .btn:hover { border-color: oklch(70% 0.04 320); }
+  .btn.primary { background: var(--accent); color: oklch(98% 0.01 320); border-color: var(--accent); }
+  .btn.primary:hover { background: oklch(38% 0.14 330); }
+  .btn[disabled] { opacity: .4; cursor: not-allowed; }
+  .actions { display: flex; gap: 10px; justify-content: space-between; align-items: center; margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .actions .right { display: flex; gap: 10px; align-items: center; }
+  .muted { color: var(--ink-2); font-size: 13px; }
+
+  /* step 1 */
+  .src { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .drop { border: 1.5px dashed oklch(78% 0.04 320); border-radius: 14px; background: var(--panel); display: grid; place-items: center; text-align: center; padding: 36px 24px; min-height: 250px; transition: background .2s, border-color .2s; cursor: pointer; }
+  .drop.over, .drop:hover { background: var(--accent-soft); border-color: var(--accent); }
+  .drop h3 { font: 600 18px var(--display); margin: 10px 0 4px; }
+  .drop p { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .drop .glyph { font: 700 30px var(--display); color: var(--accent); letter-spacing: -0.04em; }
+  .paste { display: flex; flex-direction: column; gap: 8px; }
+  .paste label { font-weight: 600; font-size: 13px; }
+  .paste textarea { flex: 1; min-height: 210px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: var(--panel); font-size: 13px; resize: vertical; }
+  .example { margin-top: 18px; font-size: 13px; color: var(--ink-2); }
+  .example button { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* tables */
+  .tbl { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .tbl th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); padding: 10px 14px; border-bottom: 1px solid var(--line); background: oklch(97% 0.008 320); }
+  .tbl td { padding: 11px 14px; border-bottom: 1px solid oklch(94% 0.008 320); vertical-align: middle; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl .r { text-align: right; font-variant-numeric: tabular-nums; }
+  .tbl select { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; background: var(--panel); min-width: 150px; }
+  .tbl select.set { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .sample { color: var(--ink-2); font-size: 13px; max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .colname { font-weight: 600; }
+  .arrow { color: oklch(70% 0.03 320); }
+
+  /* step 3 */
+  .dedupe { display: flex; gap: 28px; align-items: baseline; flex-wrap: wrap; padding: 16px 20px; border-radius: 12px; background: var(--accent-soft); margin-bottom: 20px; }
+  .dedupe b { font: 700 26px var(--display); letter-spacing: -0.02em; color: var(--accent); }
+  .dedupe span { font-size: 13px; color: var(--ink-2); display: block; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; }
+  .tabs button { border: 0; background: none; padding: 7px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .tabs button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+  .tabs .n { font-weight: 500; opacity: .7; margin-left: 4px; }
+  .st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
+  .st.good { background: oklch(94% 0.04 150); color: oklch(40% 0.1 150); }
+  .st.warn { background: oklch(95% 0.06 85); color: oklch(45% 0.1 70); }
+  .st.bad { background: oklch(94% 0.04 27); color: var(--bad); }
+  .st.none { background: oklch(94% 0.005 320); color: var(--ink-2); }
+  .q { font-size: 13px; color: var(--ink-2); }
+  .found { font-weight: 600; }
+  .found small { display: block; font-weight: 400; color: var(--ink-2); font-size: 12px; }
+  .fix { display: flex; gap: 6px; }
+  .fix input { border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font-size: 13px; width: 220px; }
+  .fix select { min-width: 0; max-width: 240px; }
+  .used { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+  .progress { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; margin: -8px 0 20px; }
+  .progress i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+
+  /* step 4 */
+  .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 20px; }
+  .sum div { padding: 16px 18px; border-left: 1px solid var(--line); }
+  .sum div:first-child { border-left: 0; }
+  .sum span { font-size: 12px; color: var(--ink-2); }
+  .sum b { display: block; font: 650 26px/1.15 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .sum .road b { color: var(--road); } .sum .air b { color: var(--air); }
+  .sites { margin: 0 0 24px; }
+  .sites h2, .res h2 { font: 600 16px var(--display); margin: 0 0 10px; }
+  .road-c { color: var(--road); font-weight: 600; } .air-c { color: var(--air); font-weight: 600; }
+  .bar { display: inline-block; height: 6px; border-radius: 3px; background: var(--road); vertical-align: middle; margin-right: 8px; }
+  .export { display: flex; gap: 10px; }
+  @media (max-width: 860px) { .wiz { grid-template-columns: 1fr; } .rail { position: static; height: auto; } .src { grid-template-columns: 1fr; } .sum { grid-template-columns: 1fr 1fr; } }
+</style>
+
+<script>
+  import { createEngine, totals, km, minutes, norm, uid, type GeoResult, type Pair, type Provider } from '../../lib/core';
+  import { createStore, exportCsv, exportXlsx, parseTable, looksLikeHeader, pickFile, savedAgo } from '../../lib/io';
+  import { SEED_TSV } from '../../lib/seed';
+  import { $, esc, geoTone, toast } from '../../lib/ui';
+
+  type Role = 'name' | 'from' | 'to' | 'skip';
+  interface W {
+    step: number;
+    raw: string[][];
+    hasHeader: boolean;
+    roles: Role[];
+    geo: Record<string, GeoResult>; // key: norm(original address)
+    filter: 'warn' | 'bad' | 'good' | 'all';
+  }
+  const store = createStore<W>('c');
+  const saved = store.load();
+  let provider: Provider = saved?.provider ?? 'mock';
+  let w: W = saved?.extra ?? { step: 0, raw: [], hasHeader: false, roles: [], geo: {}, filter: 'warn' };
+  let pairs: Pair[] = saved?.pairs ?? [];
+  let savedAt = saved?.savedAt ?? Date.now();
+  const engine = createEngine(() => provider);
+  const stage = $('#stage');
+
+  const STEPS = ['Importer', 'Colonnes', 'Vérifier les adresses', 'Résultats'];
+  const persist = () => {
+    savedAt = store.save(pairs, provider, w);
+    $('#saved').textContent = `Enregistré dans ce navigateur ${savedAgo(savedAt)}`;
+  };
+
+  const body = () => (w.hasHeader ? w.raw.slice(1) : w.raw);
+  const headers = () => (w.hasHeader ? w.raw[0]! : (w.raw[0] ?? []).map((_, i) => `Colonne ${String.fromCharCode(65 + i)}`));
+  const col = (r: Role) => w.roles.indexOf(r);
+  const mapped = () => col('from') >= 0 && col('to') >= 0;
+  const rowsAsPairs = () =>
+    body()
+      .map((r) => ({ name: col('name') >= 0 ? (r[col('name')] ?? '') : '', from: r[col('from')] ?? '', to: r[col('to')] ?? '' }))
+      .filter((r) => r.from || r.to);
+  const uniqueAddrs = () => {
+    const m = new Map<string, { addr: string; uses: number }>();
+    for (const r of rowsAsPairs())
+      for (const a of [r.from, r.to]) {
+        if (!a) continue;
+        const k = norm(a);
+        const e = m.get(k);
+        if (e) e.uses++;
+        else m.set(k, { addr: a, uses: 1 });
+      }
+    return [...m.entries()].map(([k, v]) => ({ key: k, ...v }));
+  };
+
+  function guessRoles(h: string[], sample: string[]): Role[] {
+    const roles: Role[] = h.map((x) => {
+      const n = norm(x);
+      if (/^(nom|name|collaborateur|salarie|prenom|agent|personne)/.test(n)) return 'name';
+      if (/(depart|domicile|origine|from|habitation)/.test(n)) return 'from';
+      if (/(arrivee|destination|travail|site|to|lieu de travail)/.test(n)) return 'to';
+      return 'skip';
+    });
+    if (!roles.includes('from') && !roles.includes('to')) {
+      if (h.length >= 3) return h.map((_, i) => (['name', 'from', 'to'][i] as Role) ?? 'skip');
+      if (h.length === 2) return ['from', 'to'];
+    }
+    void sample;
+    return roles;
+  }
+
+  function load(text: string) {
+    const raw = parseTable(text);
+    if (!raw.length) return toast('Aucune ligne détectée');
+    w = { ...w, raw, hasHeader: looksLikeHeader(raw[0]!), geo: {}, step: 1, filter: 'warn' };
+    w.roles = guessRoles(headers(), body()[0] ?? []);
+    pairs = [];
+    persist();
+    render();
+  }
+
+  /* ---------- rail ---------- */
+  function renderRail() {
+    const u = w.raw.length ? uniqueAddrs() : [];
+    const geoVals = Object.values(w.geo);
+    const issues = geoVals.filter((g) => geoTone(g) !== 'good').length;
+    const sub = [
+      w.raw.length ? `${body().length} lignes` : 'CSV ou copier-coller',
+      mapped() ? 'Départ + Arrivée repérés' : 'à associer',
+      geoVals.length ? (issues ? `${issues} à vérifier sur ${u.length}` : `${u.length} adresses OK`) : `${u.length || '—'} adresses uniques`,
+      pairs.length ? `${km(totals(pairs).road)} km route` : 'export CSV / Excel',
+    ];
+    const reach = [true, w.raw.length > 0, mapped(), geoVals.length > 0];
+    $('#steps').innerHTML = STEPS.map(
+      (s, i) => `<li class="${i === w.step ? 'cur' : i < w.step ? 'done' : ''}"><button data-step="${i}" ${reach[i] ? '' : 'disabled'} ${i === w.step ? 'aria-current="step"' : ''}><b>${s}</b><small>${sub[i]}</small></button></li>`,
+    ).join('');
+    $<HTMLInputElement>('#live').checked = provider === 'live';
+  }
+
+  /* ---------- steps ---------- */
+  function step0() {
+    stage.innerHTML = `
+      <p class="eyebrow">Étape 1 sur 4</p>
+      <h1>D’où viennent vos trajets&nbsp;?</h1>
+      <p class="lede">Une ligne par personne, avec au minimum une adresse de départ (domicile) et une d’arrivée (site de travail). Adresse complète, code postal seul ou nom de ville : tout est accepté.</p>
+      <div class="src">
+        <div class="drop" id="drop" role="button" tabindex="0">
+          <div><div class="glyph">.csv</div><h3>Déposez un fichier</h3><p>ou cliquez pour parcourir · séparateur ; ou , détecté</p></div>
+        </div>
+        <div class="paste">
+          <label for="pasted">…ou collez depuis Excel</label>
+          <textarea id="pasted" placeholder="Nom	Départ	Arrivée&#10;Camille R.	8 rue des Tanneurs, 37000 Tours	12 rue Nationale, 37000 Tours"></textarea>
+          <button class="btn primary" id="use-paste">Continuer avec ce texte</button>
+        </div>
+      </div>
+      <p class="example">Pas de fichier sous la main&nbsp;? <button id="use-example">Essayer avec 14 trajets d’exemple</button></p>`;
+    const drop = $('#drop');
+    drop.addEventListener('click', async () => {
+      const f = await pickFile('.csv,.txt,.tsv');
+      if (f) load(await f.text());
+    });
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('over');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const f = e.dataTransfer?.files[0];
+      if (f) load(await f.text());
+    });
+    $('#use-paste').addEventListener('click', () => load($<HTMLTextAreaElement>('#pasted').value));
+    $('#use-example').addEventListener('click', () => load('Nom\tAdresse domicile\tSite de travail\n' + SEED_TSV));
+  }
+
+  function step1() {
+    const h = headers();
+    const b = body();
+    const opts = (i: number) =>
+      (['skip', 'name', 'from', 'to'] as Role[])
+        .map((r) => `<option value="${r}" ${w.roles[i] === r ? 'selected' : ''}>${{ skip: 'Ne pas importer', name: 'Nom / identifiant', from: 'Départ (domicile)', to: 'Arrivée (travail)' }[r]}</option>`)
+        .join('');
+    stage.innerHTML = `
+      <p class="eyebrow">Étape 2 sur 4</p>
+      <h1>Quelle colonne contient quoi&nbsp;?</h1>
+      <p class="lede">${b.length} lignes lues. Nous avons deviné les colonnes ${w.hasHeader ? 'à partir des en-têtes' : 'à partir de leur position'} : corrigez si besoin.</p>
+      <table class="tbl">
+        <thead><tr><th>Colonne du fichier</th><th>Aperçu</th><th></th><th>Correspond à</th></tr></thead>
+        <tbody>${h
+          .map(
+            (name, i) => `<tr><td class="colname">${esc(name)}</td><td><div class="sample">${b
+              .slice(0, 3)
+              .map((r) => esc(r[i]))
+              .join(' · ')}</div></td><td class="arrow">→</td><td><select data-col="${i}" class="${w.roles[i] !== 'skip' ? 'set' : ''}">${opts(i)}</select></td></tr>`,
+          )
+          .join('')}</tbody>
+      </table>
+      <label class="muted" style="display:flex;gap:8px;margin-top:12px"><input type="checkbox" id="hdr" ${w.hasHeader ? 'checked' : ''}/> La première ligne contient des en-têtes</label>
+      <div class="actions"><button class="btn" data-go="0">Retour</button><div class="right"><span class="muted">${mapped() ? '' : 'Choisissez au moins Départ et Arrivée'}</span><button class="btn primary" data-go="2" ${mapped() ? '' : 'disabled'}>Vérifier les adresses</button></div></div>`;
+    stage.querySelectorAll<HTMLSelectElement>('select[data-col]').forEach((s) =>
+      s.addEventListener('change', () => {
+        const i = Number(s.dataset.col);
+        const r = s.value as Role;
+        if (r !== 'skip') w.roles = w.roles.map((x) => (x === r ? 'skip' : x));
+        w.roles[i] = r;
+        w.geo = {};
+        persist();
+        render();
+      }),
+    );
+    $('#hdr').addEventListener('change', (e) => {
+      w.hasHeader = (e.target as HTMLInputElement).checked;
+      w.roles = guessRoles(headers(), body()[0] ?? []);
+      persist();
+      render();
+    });
+  }
+
+  let geocoding = false;
+  async function geocodeAll() {
+    const todo = uniqueAddrs().filter((u) => !w.geo[u.key]);
+    if (!todo.length) return;
+    geocoding = true;
+    let n = 0;
+    const bar = () => {
+      const p = $('#gprog');
+      if (p) p.style.width = `${(n / todo.length) * 100}%`;
+    };
+    const queue = [...todo];
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        while (queue.length) {
+          const u = queue.shift()!;
+          w.geo[u.key] = await engine.geocode(u.addr);
+          n++;
+          bar();
+        }
+      }),
+    );
+    geocoding = false;
+    if (!Object.values(w.geo).some((g) => geoTone(g) !== 'good')) w.filter = 'all';
+    persist();
+    render();
+  }
+
+  function step2() {
+    const u = uniqueAddrs();
+    const totalRefs = u.reduce((s, x) => s + x.uses, 0);
+    const counts = { warn: 0, bad: 0, good: 0, all: u.length };
+    u.forEach((x) => {
+      const t = geoTone(w.geo[x.key]);
+      if (t === 'warn' || t === 'bad' || t === 'good') counts[t]++;
+    });
+    const list = u.filter((x) => w.filter === 'all' || geoTone(w.geo[x.key]) === w.filter);
+    const label = { warn: 'À vérifier', bad: 'Introuvables', good: 'OK', all: 'Toutes' } as const;
+    const stTxt = { good: 'OK', warn: 'À vérifier', bad: 'Introuvable', none: 'En attente' } as const;
+    stage.innerHTML = `
+      <p class="eyebrow">Étape 3 sur 4</p>
+      <h1>Ces adresses sont-elles les bonnes&nbsp;?</h1>
+      <p class="lede">Chaque adresse n’est cherchée qu’une fois, même si plusieurs personnes la partagent. Corrigez les correspondances douteuses avant de calculer : c’est là que se cachent les erreurs de kilomètres.</p>
+      <div class="dedupe">
+        <div><b>${totalRefs}</b><span>adresses dans le fichier</span></div>
+        <div><b>${u.length}</b><span>adresses uniques à chercher</span></div>
+        <div><b>${totalRefs - u.length}</b><span>requêtes économisées</span></div>
+      </div>
+      ${geocoding ? '<div class="progress"><i id="gprog" style="width:0"></i></div>' : ''}
+      <div class="tabs" role="group" aria-label="Filtrer">${(['warn', 'bad', 'good', 'all'] as const).map((f) => `<button data-filter="${f}" aria-pressed="${w.filter === f}">${label[f]}<span class="n">${counts[f]}</span></button>`).join('')}</div>
+      <table class="tbl">
+        <thead><tr><th>Statut</th><th>Saisi</th><th>Retenu</th><th>Corriger</th><th class="r">Lignes</th></tr></thead>
+        <tbody>${
+          list.length
+            ? list
+                .map((x) => {
+                  const g = w.geo[x.key];
+                  const t = geoTone(g);
+                  const alts = g?.alternatives ?? [];
+                  return `<tr>
+              <td><span class="st ${t}">${stTxt[t]}</span></td>
+              <td class="q">${esc(x.addr)}</td>
+              <td class="found">${g ? esc(g.label) : '…'}${g ? `<small>${esc(g.precision)}${g.status !== 'notfound' ? ` · confiance ${Math.round(g.score * 100)} %` : ''}${g.note ? ` · ${esc(g.note)}` : ''}</small>` : ''}</td>
+              <td><div class="fix">${
+                alts.length
+                  ? `<select data-alt="${esc(x.key)}"><option value="">Garder</option>${alts.map((a, i) => `<option value="${i}">${esc(a.label)}</option>`).join('')}</select>`
+                  : t !== 'good' && g
+                    ? `<input data-edit="${esc(x.key)}" placeholder="Corriger : ville ou CP" /><button class="btn" data-retry="${esc(x.key)}">OK</button>`
+                    : '<span class="muted">—</span>'
+              }</div></td>
+              <td class="r used">${x.uses}×</td></tr>`;
+                })
+                .join('')
+            : `<tr><td colspan="5" class="muted" style="padding:28px 14px">${w.filter === 'all' ? 'Aucune adresse.' : `Rien dans « ${label[w.filter]} ». 👌`}</td></tr>`
+        }</tbody>
+      </table>
+      <div class="actions"><button class="btn" data-go="1">Retour</button><div class="right"><span class="muted">${counts.bad ? `${counts.bad} introuvable(s) : ces lignes resteront sans distance` : counts.warn ? `${counts.warn} correspondance(s) approximative(s)` : ''}</span><button class="btn primary" id="compute" ${geocoding ? 'disabled' : ''}>Calculer ${rowsAsPairs().length} trajets</button></div></div>`;
+    stage.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((b) =>
+      b.addEventListener('click', () => {
+        w.filter = b.dataset.filter as W['filter'];
+        persist();
+        render();
+      }),
+    );
+    stage.querySelectorAll<HTMLSelectElement>('[data-alt]').forEach((s) =>
+      s.addEventListener('change', () => {
+        const g = w.geo[s.dataset.alt!]!;
+        const alt = g.alternatives[Number(s.value)];
+        if (!alt) return;
+        w.geo[s.dataset.alt!] = { ...g, ...alt, status: 'ok', score: 1, note: 'Choisi manuellement', alternatives: [{ label: g.label, lat: g.lat, lon: g.lon }, ...g.alternatives.filter((a) => a !== alt)] };
+        pairs = [];
+        persist();
+        render();
+        toast('Correspondance mise à jour');
+      }),
+    );
+    stage.querySelectorAll<HTMLButtonElement>('[data-retry]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const key = b.dataset.retry!;
+        const v = stage.querySelector<HTMLInputElement>(`[data-edit="${CSS.escape(key)}"]`)!.value.trim();
+        if (!v) return;
+        const g = await engine.geocode(v);
+        w.geo[key] = { ...g, query: w.geo[key]!.query, note: g.status === 'notfound' ? (g.note ?? '') : `Corrigé en « ${v} »` };
+        pairs = [];
+        persist();
+        render();
+      }),
+    );
+    $('#compute').addEventListener('click', compute);
+    if (!geocoding && u.some((x) => !w.geo[x.key])) void geocodeAll();
+  }
+
+  async function compute() {
+    const btn = $<HTMLButtonElement>('#compute');
+    btn.disabled = true;
+    const rows = rowsAsPairs();
+    const prepared: Pair[] = rows.map((r) => ({
+      id: uid(),
+      ...r,
+      fromGeo: w.geo[norm(r.from)] && { ...w.geo[norm(r.from)]!, query: r.from },
+      toGeo: w.geo[norm(r.to)] && { ...w.geo[norm(r.to)]!, query: r.to },
+      status: 'running',
+      createdAt: Date.now(),
+    }));
+    let n = 0;
+    const out: Pair[] = new Array(prepared.length);
+    await engine.computeAll(prepared, (p, i) => {
+      out[i] = p;
+      btn.textContent = `Calcul… ${++n}/${prepared.length}`;
+    });
+    pairs = out;
+    w.step = 3;
+    persist();
+    render();
+  }
+
+  function step3() {
+    const t = totals(pairs);
+    const bySite = new Map<string, Pair[]>();
+    pairs.forEach((p) => {
+      const k = p.toGeo?.label ?? p.to;
+      bySite.set(k, [...(bySite.get(k) ?? []), p]);
+    });
+    const sites = [...bySite.entries()].sort((a, b) => b[1].length - a[1].length);
+    const maxRoad = Math.max(...sites.map(([, ps]) => totals(ps).road), 1);
+    stage.innerHTML = `
+      <p class="eyebrow">Étape 4 sur 4</p>
+      <h1>${t.done} trajets calculés</h1>
+      <p class="lede">${t.error ? `${t.error} ligne(s) sans distance (adresse introuvable). ` : ''}${t.warn ? `${t.warn} ligne(s) reposent sur une correspondance approximative, signalée dans l’export. ` : ''}L’export contient, pour chaque ligne, les adresses saisies et retenues, les distances et le statut.</p>
+      <div class="sum">
+        <div><span>Trajets</span><b>${t.count}</b></div>
+        <div class="road"><span>Total route</span><b>${km(t.road)} km</b></div>
+        <div class="air"><span>Total vol d’oiseau</span><b>${km(t.air)} km</b></div>
+        <div><span>Moyenne route / trajet</span><b>${km(t.roadAvg)} km</b></div>
+      </div>
+      <section class="sites"><h2>Par site d’arrivée</h2>
+        <table class="tbl"><thead><tr><th>Site</th><th class="r">Personnes</th><th>Total route</th><th class="r">Vol d’oiseau</th><th class="r">Moy. route</th></tr></thead>
+        <tbody>${sites
+          .map(([s, ps]) => {
+            const st = totals(ps);
+            return `<tr><td class="found">${esc(s)}</td><td class="r">${ps.length}</td><td><span class="bar" style="width:${(st.road / maxRoad) * 140}px"></span><span class="road-c">${km(st.road)} km</span></td><td class="r air-c">${km(st.air)} km</td><td class="r">${km(st.roadAvg)} km</td></tr>`;
+          })
+          .join('')}</tbody></table>
+      </section>
+      <section class="res"><h2>Détail</h2>
+        <table class="tbl"><thead><tr><th>Nom</th><th>Départ retenu</th><th>Arrivée retenue</th><th class="r">Route</th><th class="r">Durée</th><th class="r">Oiseau</th><th></th></tr></thead>
+        <tbody>${pairs
+          .map(
+            (p) => `<tr><td class="found">${esc(p.name) || '—'}</td><td class="q">${esc(p.fromGeo?.label ?? p.from)}</td><td class="q">${esc(p.toGeo?.label ?? p.to)}</td><td class="r road-c">${km(p.roadKm)}</td><td class="r">${minutes(p.roadMin)}</td><td class="r air-c">${km(p.airKm)}</td><td><span class="st ${p.status === 'ok' ? 'good' : p.status === 'warn' ? 'warn' : 'bad'}">${p.status === 'ok' ? 'OK' : p.status === 'warn' ? 'À vérifier' : 'Introuvable'}</span></td></tr>`,
+          )
+          .join('')}</tbody></table>
+      </section>
+      <div class="actions"><button class="btn" data-go="2">Retour aux adresses</button><div class="export"><button class="btn" id="csv">Télécharger CSV</button><button class="btn primary" id="xlsx">Télécharger Excel</button></div></div>`;
+    $('#csv').addEventListener('click', () => exportCsv(pairs));
+    $('#xlsx').addEventListener('click', () => void exportXlsx(pairs));
+  }
+
+  function render() {
+    renderRail();
+    [step0, step1, step2, step3][w.step]!();
+  }
+
+  document.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-go],[data-step]');
+    if (!b || b.disabled) return;
+    w.step = Number(b.dataset.go ?? b.dataset.step);
+    persist();
+    render();
+    stage.focus();
+  });
+  $('#restart').addEventListener('click', () => {
+    w = { step: 0, raw: [], hasHeader: false, roles: [], geo: {}, filter: 'warn' };
+    pairs = [];
+    persist();
+    render();
+  });
+  $('#json-out').addEventListener('click', () => store.exportJson(pairs, provider, w));
+  $('#json-in').addEventListener('click', async () => {
+    const f = await pickFile('.json');
+    if (!f) return;
+    try {
+      const d = await store.importJson(f);
+      pairs = d.pairs;
+      provider = d.provider;
+      if (d.extra) w = d.extra;
+      persist();
+      render();
+      toast('Sauvegarde restaurée');
+    } catch (err) {
+      toast((err as Error).message);
+    }
+  });
+  $('#live').addEventListener('change', (e) => {
+    provider = (e.target as HTMLInputElement).checked ? 'live' : 'mock';
+    w.geo = {};
+    pairs = [];
+    if (w.step > 2) w.step = 2;
+    persist();
+    render();
+  });
+
+  render();
+  persist();
+</script>

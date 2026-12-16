@@ -1,0 +1,421 @@
+---
+import Proto from '../../layouts/Proto.astro';
+import '@fontsource/fraunces/400.css';
+import '@fontsource/fraunces/600.css';
+import '@fontsource/fraunces/400-italic.css';
+---
+<Proto title="B · Calculette" current="b">
+  <div class="calc-app">
+    <section class="calc" aria-label="Calculer un trajet">
+      <header class="masthead">
+        <p class="kicker">Calculette de trajets</p>
+        <h1>Combien de kilomètres, <em>vraiment&nbsp;?</em></h1>
+      </header>
+
+      <form id="form" autocomplete="off">
+        <label class="field">
+          <span class="lab">Départ</span>
+          <input id="from" placeholder="Adresse, code postal ou ville" />
+          <span class="match" id="m-from" aria-live="polite"></span>
+        </label>
+        <button type="button" class="swap" id="swap" aria-label="Inverser départ et arrivée">⇅</button>
+        <label class="field">
+          <span class="lab">Arrivée</span>
+          <input id="to" placeholder="Lieu de travail, site…" />
+          <span class="match" id="m-to" aria-live="polite"></span>
+        </label>
+        <div class="quick" id="quick"></div>
+      </form>
+
+      <div class="result" id="result" aria-live="polite"></div>
+
+      <div class="save-row">
+        <input id="name" placeholder="Nom (facultatif) — ex. Camille R." />
+        <button class="btn primary" id="save" disabled>Ajouter au journal</button>
+      </div>
+    </section>
+
+    <section class="journal" aria-label="Journal des trajets">
+      <header class="j-head">
+        <div>
+          <h2>Journal</h2>
+          <p class="j-saved" id="saved"></p>
+        </div>
+        <div class="j-actions">
+          <button class="btn" id="xlsx">Excel</button>
+          <button class="btn" id="csv">CSV</button>
+          <details class="menu">
+            <summary class="btn ghost">Plus</summary>
+            <div class="pop">
+              <button id="json-out">Exporter la sauvegarde (.json)</button>
+              <button id="json-in">Restaurer une sauvegarde…</button>
+              <button id="live">Utiliser les API gratuites</button>
+              <button id="demo">Recharger l’exemple</button>
+              <button id="clear" class="danger">Vider le journal</button>
+            </div>
+          </details>
+        </div>
+      </header>
+
+      <div class="j-totals" id="totals"></div>
+
+      <details class="bulk" id="bulk">
+        <summary>Ajouter plusieurs trajets d’un coup</summary>
+        <p>Collez des lignes depuis Excel : <code>Nom ⇥ Départ ⇥ Arrivée</code> ou <code>Départ ; Arrivée</code>.</p>
+        <textarea id="bulk-text" rows="5" placeholder="Camille R.	8 rue des Tanneurs, 37000 Tours	12 rue Nationale, 37000 Tours"></textarea>
+        <div class="bulk-row"><span id="bulk-count"></span><button class="btn primary" id="bulk-go">Calculer et ajouter</button></div>
+      </details>
+
+      <input class="filter" id="filter" type="search" placeholder="Filtrer par nom, ville…" />
+      <ol class="entries" id="entries"></ol>
+    </section>
+  </div>
+</Proto>
+
+<style is:global>
+  :root {
+    --cream: oklch(96.5% 0.018 88);
+    --cream-2: oklch(93% 0.022 88);
+    --rule: oklch(86% 0.025 85);
+    --ink: oklch(24% 0.03 160);
+    --ink-2: oklch(45% 0.03 150);
+    --road: oklch(58% 0.19 33);
+    --air: oklch(46% 0.08 168);
+    --warn: oklch(64% 0.14 70);
+    --bad: oklch(52% 0.19 27);
+    --focus: var(--road);
+    --serif: 'Fraunces', Georgia, serif;
+  }
+  body { background: var(--cream); color: var(--ink); font: 15px/1.5 'Instrument Sans Variable', sans-serif; }
+  .calc-app { display: grid; grid-template-columns: minmax(420px, 1.05fr) minmax(380px, 1fr); min-height: 100dvh; }
+  .calc { padding: clamp(28px, 5vw, 64px) clamp(24px, 5vw, 72px) 96px; display: flex; flex-direction: column; gap: 28px; }
+  .kicker { margin: 0 0 8px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--road); font-weight: 600; }
+  h1 { font: 400 clamp(32px, 3.6vw, 48px)/1.05 var(--serif); margin: 0; letter-spacing: -0.02em; max-width: 14ch; }
+  h1 em { font-style: italic; color: var(--ink-2); }
+
+  #form { display: grid; gap: 0; position: relative; }
+  .field { display: grid; gap: 2px; padding: 14px 0 12px; border-bottom: 1.5px solid var(--ink); }
+  .field + .swap + .field { border-top: 0; }
+  .lab { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); font-weight: 600; }
+  .field input { border: 0; background: none; font: 400 24px/1.25 var(--serif); padding: 4px 0; outline: none; letter-spacing: -0.01em; }
+  .field input::placeholder { color: oklch(72% 0.02 100); font-style: italic; }
+  .field:focus-within { border-bottom-color: var(--road); }
+  .match { min-height: 20px; font-size: 13px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .match .ok::before, .match .warn::before, .match .bad::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+  .match .ok::before { background: var(--air); } .match .warn::before { background: var(--warn); } .match .bad::before { background: var(--bad); }
+  .match b { color: var(--ink); font-weight: 600; }
+  .match .tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--cream-2); }
+  .match button { border: 0; background: none; padding: 0; color: var(--road); text-decoration: underline; text-underline-offset: 2px; font-size: 13px; }
+  .swap { position: absolute; right: 0; top: 50%; translate: 0 -60%; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--cream); font-size: 18px; z-index: 1; transition: rotate .4s cubic-bezier(.22,1,.36,1); }
+  .swap:hover { rotate: 180deg; background: var(--ink); color: var(--cream); }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; padding-top: 12px; font-size: 12px; color: var(--ink-2); align-items: center; }
+  .quick button { border: 1px solid var(--rule); background: none; border-radius: 99px; padding: 4px 11px; font-size: 12px; }
+  .quick button:hover { border-color: var(--ink); }
+
+  .result { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; min-height: 196px; align-content: start; }
+  .result .empty { grid-column: 1/-1; font: italic 400 18px/1.4 var(--serif); color: var(--ink-2); max-width: 30ch; margin: 0; }
+  .big { margin: 0; }
+  .big p { margin: 0; }
+  .big .dt { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
+  .big .dd { margin: 0; font: 400 clamp(56px, 7vw, 92px)/1 var(--serif); letter-spacing: -0.04em; font-variant-numeric: lining-nums tabular-nums; }
+  .big .dd small { font-size: .32em; letter-spacing: 0; margin-left: 6px; font-style: italic; }
+  .big.road .dt, .big.road .dd { color: var(--road); }
+  .big.air .dt, .big.air .dd { color: var(--air); }
+  .big .sub { font-size: 13px; color: var(--ink-2); margin-top: 4px; }
+  .result.loading .big .dd { opacity: .25; }
+  .bars { grid-column: 1/-1; margin-top: 22px; display: grid; gap: 6px; }
+  .bars div { height: 6px; border-radius: 3px; transform-origin: left; animation: grow .8s cubic-bezier(.22,1,.36,1) both; }
+  .bars .r { background: var(--road); } .bars .a { background: var(--air); animation-delay: .08s; }
+  .bars p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+  @keyframes grow { from { transform: scaleX(0); } }
+
+  .save-row { display: flex; gap: 10px; }
+  .save-row input { flex: 1; border: 1px solid var(--rule); background: oklch(98.5% 0.01 88); border-radius: 8px; padding: 10px 12px; }
+  .btn { border: 1px solid var(--rule); background: oklch(98.5% 0.01 88); border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 13px; }
+  .btn:hover { border-color: var(--ink-2); }
+  .btn.primary { background: var(--ink); color: var(--cream); border-color: var(--ink); }
+  .btn.primary[disabled] { opacity: .35; cursor: not-allowed; }
+  .btn.ghost { background: none; border-color: transparent; }
+
+  .journal { background: var(--ink); color: var(--cream); padding: clamp(28px, 4vw, 48px) clamp(20px, 3vw, 40px) 96px; display: flex; flex-direction: column; gap: 18px; max-height: 100dvh; overflow: auto; }
+  .journal .btn { background: transparent; color: var(--cream); border-color: oklch(42% 0.03 160); }
+  .journal .btn:hover { border-color: var(--cream); }
+  .journal .btn.primary { background: var(--road); border-color: var(--road); color: oklch(98% 0.01 80); }
+  .j-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .j-head h2 { font: 400 32px/1 var(--serif); margin: 0; letter-spacing: -0.02em; }
+  .j-saved { margin: 6px 0 0; font-size: 12px; color: oklch(72% 0.03 150); }
+  .j-actions { display: flex; gap: 6px; }
+  .menu { position: relative; } .menu summary { list-style: none; } .menu summary::-webkit-details-marker { display: none; }
+  .pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--cream); color: var(--ink); border-radius: 10px; padding: 4px; min-width: 250px; display: grid; z-index: 10; box-shadow: 0 16px 40px oklch(15% 0.03 160 / .4); }
+  .pop button { text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 6px; font-size: 13px; }
+  .pop button:hover { background: var(--cream-2); } .pop .danger { color: var(--bad); }
+  .j-totals { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 4px 36px; padding: 16px 0; border-top: 1px solid oklch(38% 0.03 160); border-bottom: 1px solid oklch(38% 0.03 160); }
+  .j-totals span { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: oklch(72% 0.03 150); }
+  .j-totals b { display: block; font: 400 30px/1.1 var(--serif); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .j-totals .road b { color: oklch(74% 0.15 40); } .j-totals .air b { color: oklch(80% 0.08 168); }
+  .j-totals small { grid-column: 1/-1; font-size: 12px; color: oklch(72% 0.03 150); }
+  .bulk { border: 1px dashed oklch(45% 0.03 160); border-radius: 10px; padding: 10px 14px; }
+  .bulk summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .bulk p { font-size: 13px; color: oklch(78% 0.03 150); margin: 8px 0; }
+  .bulk code { font-size: 12px; background: oklch(32% 0.03 160); padding: 1px 5px; border-radius: 4px; }
+  .bulk textarea { width: 100%; background: oklch(20% 0.03 160); border: 1px solid oklch(38% 0.03 160); color: var(--cream); border-radius: 8px; padding: 10px; font-size: 13px; resize: vertical; }
+  .bulk-row { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 13px; color: oklch(78% 0.03 150); }
+  .filter { background: transparent; border: 0; border-bottom: 1px solid oklch(42% 0.03 160); color: var(--cream); padding: 8px 0; outline: none; }
+  .filter::placeholder { color: oklch(62% 0.03 150); }
+  .entries { list-style: none; margin: 0; padding: 0; }
+  .day { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: oklch(66% 0.03 150); padding: 18px 0 6px; }
+  .entry { display: grid; grid-template-columns: 10px 1fr auto auto 28px; gap: 4px 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid oklch(33% 0.03 160); cursor: pointer; animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes rise { from { opacity: 0; translate: 0 6px; } }
+  .entry:hover .who { color: oklch(80% 0.13 45); }
+  .entry .d { width: 8px; height: 8px; border-radius: 50%; background: oklch(70% 0.09 168); }
+  .entry .d.warn { background: var(--warn); } .entry .d.bad { background: oklch(64% 0.19 27); } .entry .d.run { background: oklch(60% 0.02 150); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .3 } }
+  .entry .who { font-weight: 600; font-size: 14px; }
+  .entry .path { grid-column: 2; font-size: 12px; color: oklch(74% 0.03 150); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .entry .k { text-align: right; font: 400 20px/1 var(--serif); font-variant-numeric: tabular-nums; grid-row: span 2; }
+  .entry .k small { display: block; font: 500 10px 'Instrument Sans Variable'; letter-spacing: .1em; text-transform: uppercase; color: oklch(66% 0.03 150); margin-top: 3px; }
+  .entry .k.r { color: oklch(76% 0.14 42); } .entry .k.a { color: oklch(82% 0.07 168); }
+  .entry .del { grid-row: span 2; border: 0; background: none; color: oklch(60% 0.03 150); font-size: 18px; border-radius: 6px; opacity: 0; }
+  .entry:hover .del, .entry .del:focus { opacity: 1; } .entry .del:hover { color: oklch(70% 0.19 27); }
+  .none { color: oklch(70% 0.03 150); font: italic 16px var(--serif); padding: 20px 0; }
+  @media (max-width: 900px) { .calc-app { grid-template-columns: 1fr; } .journal { max-height: none; } }
+</style>
+
+<script>
+  import { createEngine, totals, km, minutes, uid, type Pair, type GeoResult, type Provider } from '../../lib/core';
+  import { createStore, exportCsv, exportXlsx, parseTable, rowsToPairs, pickFile, savedAgo } from '../../lib/io';
+  import { seedPairs } from '../../lib/seed';
+  import { $, esc, debounce, geoTone, toast } from '../../lib/ui';
+
+  interface Extra { draft: { from: string; to: string; name: string } }
+  const store = createStore<Extra>('b');
+  const saved = store.load();
+  let provider: Provider = saved?.provider ?? 'mock';
+  let history: Pair[] = saved?.pairs ?? [];
+  const engine = createEngine(() => provider);
+  let current: Pair | null = null;
+  let savedAt = saved?.savedAt ?? Date.now();
+
+  const fromEl = $<HTMLInputElement>('#from');
+  const toEl = $<HTMLInputElement>('#to');
+  const nameEl = $<HTMLInputElement>('#name');
+  fromEl.value = saved?.extra?.draft.from ?? '22 boulevard Béranger, 37000 Tours';
+  toEl.value = saved?.extra?.draft.to ?? 'ZA du Bois Ribert, 37260 Monts';
+  nameEl.value = saved?.extra?.draft.name ?? '';
+
+  const persist = () => {
+    savedAt = store.save(history, provider, { draft: { from: fromEl.value, to: toEl.value, name: nameEl.value } });
+    renderSaved();
+  };
+  const renderSaved = () => ($('#saved').textContent = `${history.length} trajets · enregistré dans ce navigateur ${savedAgo(savedAt)} · ${provider === 'mock' ? 'données simulées' : 'API gratuites'}`);
+  setInterval(renderSaved, 10_000);
+
+  function matchHtml(g: GeoResult | undefined, side: 'from' | 'to') {
+    if (!g) return '';
+    const t = geoTone(g);
+    if (t === 'bad') return `<span class="bad">Introuvable — précisez la ville ou le code postal</span>`;
+    const alts = g.alternatives.length ? ` <span>ou</span> ${g.alternatives.map((a, i) => `<button type="button" data-alt="${side}:${i}">${esc(a.label)}</button>`).join(' ')}` : '';
+    return `<span class="${t === 'good' ? 'ok' : 'warn'}">Retenu&nbsp;: <b>${esc(g.label)}</b></span><span class="tag">${esc(g.precision)}</span>${g.note ? `<span>${esc(g.note)}</span>` : ''}${alts}`;
+  }
+
+  function renderResult(loading = false) {
+    const el = $('#result');
+    el.classList.toggle('loading', loading);
+    $<HTMLButtonElement>('#save').disabled = !current || current.roadKm == null;
+    if (!current || (current.roadKm == null && !loading)) {
+      el.innerHTML = `<p class="empty">${current?.status === 'error' ? 'Impossible de calculer : une des adresses n’a pas été trouvée.' : 'Saisissez un départ et une arrivée : la distance par la route et à vol d’oiseau s’affichent ici.'}</p>`;
+      return;
+    }
+    const r = current.roadKm ?? 0;
+    const a = current.airKm ?? 0;
+    const max = Math.max(r, a, 0.1);
+    el.innerHTML = `
+      <div class="big road"><p class="dt">Par la route</p><p class="dd">${km(current.roadKm)}<small>km</small></p><p class="sub">${minutes(current.roadMin)} en voiture</p></div>
+      <div class="big air"><p class="dt">À vol d’oiseau</p><p class="dd">${km(current.airKm)}<small>km</small></p><p class="sub">ligne droite</p></div>
+      ${loading ? '' : `<div class="bars"><div class="r" style="width:${(r / max) * 100}%"></div><div class="a" style="width:${(a / max) * 100}%"></div>${a > 3 ? `<p>La route est ${Math.round((r / a - 1) * 100)} % plus longue que la ligne droite.</p>` : ''}</div>`}`;
+  }
+
+  async function calc() {
+    const from = fromEl.value.trim();
+    const to = toEl.value.trim();
+    persist();
+    if (!from || !to) {
+      current = null;
+      $('#m-from').innerHTML = $('#m-to').innerHTML = '';
+      renderResult();
+      return;
+    }
+    const pair: Pair = { id: uid(), name: nameEl.value, from, to, status: 'running', createdAt: Date.now() };
+    renderResult(true);
+    const out = await engine.compute(pair);
+    if (fromEl.value.trim() !== from || toEl.value.trim() !== to) return;
+    current = out;
+    $('#m-from').innerHTML = matchHtml(out.fromGeo, 'from');
+    $('#m-to').innerHTML = matchHtml(out.toGeo, 'to');
+    renderResult();
+  }
+  const calcSoon = debounce(calc, 550);
+  fromEl.addEventListener('input', calcSoon);
+  toEl.addEventListener('input', calcSoon);
+  nameEl.addEventListener('input', debounce(persist, 400));
+  $('#swap').addEventListener('click', () => {
+    [fromEl.value, toEl.value] = [toEl.value, fromEl.value];
+    void calc();
+  });
+  $('#form').addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-alt]');
+    if (b && current) {
+      const [side, i] = b.dataset.alt!.split(':') as ['from' | 'to', string];
+      const alt = (side === 'from' ? current.fromGeo : current.toGeo)?.alternatives[Number(i)];
+      if (!alt) return;
+      current = await engine.pick(current, side, alt);
+      $('#m-from').innerHTML = matchHtml(current.fromGeo, 'from');
+      $('#m-to').innerHTML = matchHtml(current.toGeo, 'to');
+      renderResult();
+    }
+    const q = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-quick]');
+    if (q) {
+      toEl.value = q.dataset.quick!;
+      void calc();
+    }
+  });
+
+  function renderQuick() {
+    const counts = new Map<string, number>();
+    history.forEach((p) => counts.set(p.to, (counts.get(p.to) ?? 0) + 1));
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    $('#quick').innerHTML = top.length ? `<span>Arrivées fréquentes&nbsp;:</span>${top.map(([t]) => `<button type="button" data-quick="${esc(t)}">${esc(t.split(',')[0])}</button>`).join('')}` : '';
+  }
+
+  $('#save').addEventListener('click', () => {
+    if (!current) return;
+    history.unshift({ ...current, id: uid(), name: nameEl.value.trim(), createdAt: Date.now() });
+    nameEl.value = '';
+    persist();
+    renderJournal();
+    toast('Ajouté au journal');
+  });
+
+  function renderJournal() {
+    const t = totals(history);
+    $('#totals').innerHTML = `
+      <div><span>Trajets</span><b>${t.count}</b></div>
+      <div class="road"><span>Σ route</span><b>${km(t.road)} km</b></div>
+      <div class="air"><span>Σ vol d’oiseau</span><b>${km(t.air)} km</b></div>
+      <small>Moyenne ${km(t.roadAvg)} km par la route · ${km(t.airAvg)} km à vol d’oiseau${t.warn ? ` · ${t.warn} adresse(s) à vérifier` : ''}${t.error ? ` · ${t.error} introuvable(s)` : ''}</small>`;
+    const q = $<HTMLInputElement>('#filter').value.trim().toLowerCase();
+    const list = history.filter((p) => !q || `${p.name} ${p.from} ${p.to}`.toLowerCase().includes(q));
+    const dayFmt = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    let lastDay = '';
+    $('#entries').innerHTML = list.length
+      ? list
+          .map((p) => {
+            const day = dayFmt.format(p.createdAt);
+            const head = day !== lastDay ? `<li class="day">${day}</li>` : '';
+            lastDay = day;
+            const tone = p.status === 'running' ? 'run' : p.status === 'error' ? 'bad' : p.status === 'warn' ? 'warn' : '';
+            return `${head}<li class="entry" data-id="${p.id}" tabindex="0">
+            <span class="d ${tone}" title="${p.status === 'warn' ? 'Adresse à vérifier' : p.status === 'error' ? 'Introuvable' : 'OK'}"></span>
+            <span class="who">${esc(p.name) || 'Sans nom'}</span>
+            <span class="k r">${km(p.roadKm)}<small>route</small></span>
+            <span class="k a">${km(p.airKm)}<small>oiseau</small></span>
+            <button class="del" data-del="${p.id}" aria-label="Supprimer">×</button>
+            <span class="path">${esc(p.fromGeo?.label ?? p.from)} → ${esc(p.toGeo?.label ?? p.to)}</span>
+          </li>`;
+          })
+          .join('')
+      : `<li class="none">${q ? 'Aucun trajet ne correspond.' : 'Le journal est vide. Calculez un trajet puis « Ajouter au journal », ou collez-en plusieurs.'}</li>`;
+    renderQuick();
+  }
+
+  $('#entries').addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const del = t.closest<HTMLButtonElement>('[data-del]');
+    if (del) {
+      history = history.filter((p) => p.id !== del.dataset.del);
+      persist();
+      renderJournal();
+      return;
+    }
+    const li = t.closest<HTMLElement>('.entry');
+    if (!li) return;
+    const p = history.find((x) => x.id === li.dataset.id)!;
+    fromEl.value = p.from;
+    toEl.value = p.to;
+    nameEl.value = p.name;
+    current = p;
+    $('#m-from').innerHTML = matchHtml(p.fromGeo, 'from');
+    $('#m-to').innerHTML = matchHtml(p.toGeo, 'to');
+    renderResult();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  $('#filter').addEventListener('input', renderJournal);
+
+  const bulkText = $<HTMLTextAreaElement>('#bulk-text');
+  bulkText.addEventListener('input', () => {
+    const n = rowsToPairs(parseTable(bulkText.value)).length;
+    $('#bulk-count').textContent = n ? `${n} trajet(s) détecté(s)` : '';
+  });
+  async function addBulk(pairs: Pair[]) {
+    pairs.forEach((p) => (p.status = 'running'));
+    history = [...pairs, ...history];
+    renderJournal();
+    await engine.computeAll(pairs, (out) => {
+      const i = history.findIndex((x) => x.id === out.id);
+      if (i >= 0) history[i] = out;
+      renderJournal();
+    });
+    persist();
+    toast(`${pairs.length} trajets ajoutés`);
+  }
+  $('#bulk-go').addEventListener('click', async () => {
+    const pairs = rowsToPairs(parseTable(bulkText.value));
+    if (!pairs.length) return toast('Rien à ajouter');
+    bulkText.value = '';
+    $('#bulk-count').textContent = '';
+    $<HTMLDetailsElement>('#bulk').open = false;
+    await addBulk(pairs);
+  });
+
+  $('#csv').addEventListener('click', () => exportCsv(history, 'journal-distances'));
+  $('#xlsx').addEventListener('click', () => void exportXlsx(history, 'journal-distances'));
+  $('#json-out').addEventListener('click', () => store.exportJson(history, provider));
+  $('#json-in').addEventListener('click', async () => {
+    const f = await pickFile('.json');
+    if (!f) return;
+    try {
+      const d = await store.importJson(f);
+      history = d.pairs;
+      provider = d.provider;
+      persist();
+      renderJournal();
+      toast('Sauvegarde restaurée');
+    } catch (err) {
+      toast((err as Error).message);
+    }
+  });
+  const liveBtn = $('#live');
+  const renderProvider = () => (liveBtn.textContent = provider === 'mock' ? 'Utiliser les API gratuites (BAN + OSRM)' : 'Revenir aux données simulées');
+  liveBtn.addEventListener('click', () => {
+    provider = provider === 'mock' ? 'live' : 'mock';
+    renderProvider();
+    persist();
+    void calc();
+    toast(provider === 'live' ? 'API gratuites activées' : 'Données simulées');
+  });
+  $('#demo').addEventListener('click', () => {
+    history = [];
+    void addBulk(seedPairs());
+  });
+  $('#clear').addEventListener('click', () => {
+    history = [];
+    persist();
+    renderJournal();
+  });
+
+  renderProvider();
+  renderJournal();
+  renderSaved();
+  void calc();
+  if (!saved) void addBulk(seedPairs().slice(0, 8));
+</script>

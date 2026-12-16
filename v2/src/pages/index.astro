@@ -1,0 +1,68 @@
+---
+import Proto from '../layouts/Proto.astro';
+import '@fontsource-variable/bricolage-grotesque';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const protos = [
+  { k: 'a', t: 'Tableur', idea: 'On colle depuis Excel, les colonnes route / oiseau se remplissent seules. Panneau de droite : adresse retenue + alternatives.', plus: 'Le plus proche de la macro Excel : zéro apprentissage, édition au clavier.', minus: 'Calcul à chaque frappe : coûteux avec une API payante, et la vérification des adresses reste ligne par ligne.' },
+  { k: 'b', t: 'Calculette + journal', idea: 'Un trajet à la fois, gros chiffres, puis « Ajouter au journal ». Collage multiple en option.', plus: 'Parfait pour un calcul ponctuel ou une démo client.', minus: 'Le gros import (centaines de salariés) y est un mode secondaire.' },
+  { k: 'c', t: 'Assistant par lot', idea: 'Importer → associer les colonnes → vérifier les adresses (dédoublonnées) → résultats par site → export.', plus: 'Fiabilité : on corrige les adresses douteuses avant de payer les itinéraires ; dédoublonnage visible.', minus: 'Plus d’étapes pour un besoin simple ; corriger après coup oblige à revenir en arrière.' },
+  { k: 'd', t: 'Carte', idea: 'Chaque domicile relié à son site de travail sur une carte ; liste groupée par site avec sous-totaux.', plus: 'On voit tout de suite une adresse mal placée (point aberrant) ; lisible pour un client.', minus: 'Peu dense pour 500 lignes ; dépend d’un fond de carte (coût / quotas en prod).' },
+];
+---
+<Proto title="Sommaire" current="index">
+  <main class="idx">
+    <header>
+      <p class="eyebrow">Distances v2 · prototypes</p>
+      <h1>Quatre façons de calculer des distances domicile–travail</h1>
+      <p class="lede">Même moteur, mêmes données d’exemple (14 trajets fictifs vers deux sites près de Tours, avec des cas pièges : CP seul, CEDEX, « Saint-Cyr », doublons, adresse introuvable). Chaque prototype enregistre son état dans le navigateur, exporte en CSV / Excel et peut basculer des données simulées aux API gratuites.</p>
+    </header>
+    <ol class="cards">
+      {protos.map((p) => (
+        <li>
+          <a href={`${base}/proto/${p.k}`}>
+            <span class="k">{p.k.toUpperCase()}</span>
+            <h2>{p.t}</h2>
+            <p>{p.idea}</p>
+            <p class="pm"><b>+</b> {p.plus}</p>
+            <p class="pm"><b>−</b> {p.minus}</p>
+          </a>
+        </li>
+      ))}
+    </ol>
+    <section class="notes">
+      <h2>Sources de données (non tranché)</h2>
+      <table>
+        <thead><tr><th></th><th>Google Maps (demandé)</th><th>Gratuit</th></tr></thead>
+        <tbody>
+          <tr><th>Géocodage</th><td>Geocoding API, clé cachée derrière une fonction Netlify ; payant au-delà du quota gratuit</td><td>Géoplateforme IGN (<code>data.geopf.fr/geocodage</code>, ex-API Adresse / BAN), France uniquement, sans clé. Nominatim / Photon pour l’étranger (usage limité)</td></tr>
+          <tr><th>Route</th><td>Routes API, Compute Route Matrix : facturé par élément (origines × destinations)</td><td>OSRM (serveur démo = pas pour la prod ; auto-hébergé ok), OpenRouteService (clé gratuite, quotas journaliers)</td></tr>
+          <tr><th>Vol d’oiseau</th><td colspan="2">Haversine local, gratuit, aucune API</td></tr>
+        </tbody>
+      </table>
+      <p>Mode « API gratuites » des prototypes = Géoplateforme + serveur démo OSRM, appelés directement depuis le navigateur.</p>
+    </section>
+  </main>
+</Proto>
+
+<style>
+  :global(body) { background: oklch(97.5% 0.008 85); color: oklch(24% 0.02 60); font: 15px/1.55 'Instrument Sans Variable', sans-serif; }
+  .idx { max-width: 1100px; margin: 0 auto; padding: clamp(32px, 6vw, 80px) 28px 120px; }
+  .eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; color: oklch(58% 0.16 42); margin: 0 0 10px; }
+  h1 { font: 700 clamp(30px, 4vw, 48px)/1.05 'Bricolage Grotesque Variable', sans-serif; letter-spacing: -0.03em; margin: 0 0 14px; max-width: 20ch; }
+  .lede { max-width: 70ch; color: oklch(45% 0.02 60); margin: 0 0 40px; }
+  .cards { list-style: none; padding: 0; margin: 0 0 56px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0; border-top: 1.5px solid oklch(24% 0.02 60); }
+  .cards li { border-bottom: 1px solid oklch(88% 0.012 80); }
+  .cards li + li { border-left: 1px solid oklch(88% 0.012 80); }
+  .cards a { display: block; padding: 20px 20px 24px; color: inherit; text-decoration: none; height: 100%; transition: background .2s; }
+  .cards a:hover { background: oklch(94.5% 0.02 70); }
+  .k { font: 700 13px 'Bricolage Grotesque Variable'; color: oklch(58% 0.16 42); }
+  h2 { font: 650 20px/1.2 'Bricolage Grotesque Variable', sans-serif; margin: 4px 0 10px; letter-spacing: -0.02em; }
+  .cards p { margin: 0 0 10px; font-size: 14px; }
+  .pm { color: oklch(45% 0.02 60); }
+  .pm b { color: oklch(24% 0.02 60); }
+  .notes table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  .notes th, .notes td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid oklch(88% 0.012 80); }
+  .notes thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: oklch(45% 0.02 60); }
+  .notes p { font-size: 13px; color: oklch(45% 0.02 60); }
+  code { font-size: 12px; background: oklch(93% 0.015 80); padding: 1px 5px; border-radius: 4px; }
+</style>
