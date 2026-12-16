@@ -31,7 +31,7 @@ cd v2
 pnpm install
 pnpm dev          # http://localhost:4321
 pnpm test         # tests unitaires (hors ligne)
-pnpm test:live    # vraies API sur les lignes d’Anaël
+pnpm test:live    # vraies API sur les lignes d’exemple
 pnpm test:e2e     # Playwright, vraies API (pnpm exec playwright install chromium la 1re fois)
 pnpm build        # astro check + build statique → dist/
 ```

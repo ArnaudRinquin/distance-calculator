@@ -1,4 +1,4 @@
-// End-to-end on Anaël's real destinations, against the real free APIs (Photon, IGN, OSRM).
+// End-to-end on the user's real destinations, against the real free APIs (Photon, IGN, OSRM).
 import { expect, test, type Page } from '@playwright/test';
 import { SAMPLE_TSV } from '../../src/lib/sample';
 
@@ -40,7 +40,7 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
     await expect(ca.locator('.chip')).toContainText('à vérifier');
     await expect(page.locator('#inspector')).toContainText('Rouyn-Noranda');
   } else {
-    // fix it by hand like Anaël would
+    // fix it by hand like the user would
     await page.fill('#look-to', 'Rouyn-Noranda, Québec');
     await page.locator('form[data-look="to"] button[type="submit"]').click();
     await page.locator('[data-results="to"] button').first().click();

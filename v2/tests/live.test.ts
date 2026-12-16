@@ -6,7 +6,7 @@ import { parseTsv } from '../src/lib/sheet';
 import { SAMPLE_TSV } from '../src/lib/sample';
 import type { Row } from '../src/lib/types';
 
-describe.runIf(process.env.LIVE)('real APIs on Anaël’s rows', () => {
+describe.runIf(process.env.LIVE)('real APIs on the real sample rows', () => {
   it('computes F/G for every sample row', async () => {
     const rows: Row[] = [];
     applyPaste(rows, parseTsv(SAMPLE_TSV), 0, 0);

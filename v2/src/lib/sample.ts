@@ -1,5 +1,5 @@
 /**
- * Shape of Anaël's real sheet "Evènements pro.xlsx" (columns A..J, F..I empty),
+ * Shape of the real sheet "Evènements pro.xlsx" (columns A..J, F..I empty),
  * as copied from Excel (TSV). Destinations are the real ones; event names are illustrative.
  */
 export const SAMPLE_TSV = [

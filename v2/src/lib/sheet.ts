@@ -1,7 +1,7 @@
 import { kmCell, norm } from './text';
 import type { KmChoice, Row } from './types';
 
-/** Sheet columns A..J, in Anaël's order. */
+/** Sheet columns A..J, in the user's order. */
 export const COLUMNS = [
   { key: 'event', letter: 'A', label: 'Évènement' },
   { key: 'people', letter: 'B', label: 'Nb pers.' },

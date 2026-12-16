@@ -26,7 +26,7 @@ export interface RouteResult {
 
 export type KmChoice = 'road' | 'air';
 
-/** One line of Anaël's sheet, columns A..J. F..I are computed. */
+/** One line of the user's sheet, columns A..J. F..I are computed. */
 export interface Row {
   id: string;
   event: string; // A Evènement
