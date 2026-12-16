@@ -62,20 +62,29 @@ export function toCsv(rows: Row[]): string {
 
 export const exportCsv = (rows: Row[]) => download(`distances-${stamp()}.csv`, toCsv(rows), 'text/csv;charset=utf-8');
 
+/**
+ * Full file: sheet 1 = her columns A..J, original order and headers, F..I filled (numbers, km).
+ * Sheet 2 = how each place was matched, for checking.
+ */
 export async function exportXlsx(rows: Row[]) {
-  const header = HEAD.map((h) => ({ value: h, fontWeight: 'bold' as const, wrap: true }));
-  const body = table(rows).map(({ cells }) =>
-    cells.map((c, i) => {
-      if (typeof c === 'number') return { value: c, type: Number, format: '0.0' };
-      if (c == null) return null;
-      if (i === 1 && /^\d+$/.test(c)) return { value: Number(c), type: Number };
-      return { value: c };
-    }),
+  const bold = (h: string) => ({ value: h, fontWeight: 'bold' as const, wrap: true });
+  const t = table(rows);
+  const num = (c: string | number | null, decimals: boolean) => {
+    if (typeof c === 'number') return { value: c, type: Number, ...(decimals ? { format: '0.0' } : {}) };
+    if (c == null || c === '') return null;
+    if (!decimals && /^\d+([.,]\d+)?$/.test(c)) return { value: Number(c.replace(',', '.')), type: Number };
+    return { value: c };
+  };
+  const main = t.map(({ cells }) =>
+    cells.slice(0, 10).map((c, i) => (i >= 5 && i <= 8 ? num(c as number | null, true) : i === 1 || i === 2 ? num(c as string, false) : c ? { value: String(c) } : null)),
   );
-  await writeXlsxFile([header, ...body] as never, {
-    columns: [28, 10, 10, 34, 34, 14, 14, 14, 14, 18, 12, 38, 38, 50].map((width) => ({ width })),
-    stickyRowsCount: 1,
-  }).toFile(`distances-${stamp()}.xlsx`);
+  const check = t.map(({ cells }) => [cells[0], cells[4], cells[10], cells[11], cells[12], cells[13]].map((c) => (c ? { value: String(c) } : null)));
+  await writeXlsxFile(
+    [
+      { sheet: 'Déplacements', data: [HEAD.slice(0, 10).map(bold), ...main], columns: [28, 12, 10, 34, 34, 16, 16, 16, 16, 20].map((width) => ({ width })), stickyRowsCount: 1 },
+      { sheet: 'Vérification des lieux', data: [['Evènement', 'Arrivée saisie', 'Km retenus pour l’aller-retour', 'Départ trouvé', 'Arrivée trouvée', 'À vérifier'].map(bold), ...check], columns: [28, 34, 14, 40, 40, 60].map((width) => ({ width })), stickyRowsCount: 1 },
+    ] as never,
+  ).toFile(`deplacements-avec-distances-${stamp()}.xlsx`);
 }
 
 /* ---------- persistence ---------- */

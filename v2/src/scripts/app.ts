@@ -53,13 +53,27 @@ function renderSaved() {
 setInterval(renderSaved, 15_000);
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-function toast(msg: string, ms = 2600) {
+let toastAction: (() => void) | null = null;
+/** Short message at the top; optional action button (e.g. « Annuler »). */
+function toast(msg: string, ms = 2600, action?: { label: string; run: () => void }) {
   const el = $('#toast');
-  el.textContent = msg;
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button type="button" data-toast-action>${esc(action.label)}</button>` : ''}`;
+  toastAction = action?.run ?? null;
+  el.classList.toggle('has-action', !!action);
   el.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('on'), ms);
+  toastTimer = setTimeout(hideToast, ms);
 }
+function hideToast() {
+  $('#toast').classList.remove('on', 'has-action');
+  toastAction = null;
+}
+$('#toast').addEventListener('click', (e) => {
+  if (!(e.target as HTMLElement).closest('[data-toast-action]') || !toastAction) return;
+  const run = toastAction;
+  hideToast();
+  run();
+});
 
 /* ---------- rendering ---------- */
 
@@ -181,6 +195,7 @@ function renderNext() {
       <details class="menu"><summary class="btn ${primary ? 'primary' : ''} caret" aria-label="Autres façons de copier"></summary>
         <div class="pop"><button type="button" data-copy="FG">Copier seulement les distances route et avion (colonnes F et G)</button><button type="button" data-copy="FGHI">Copier les 4 colonnes de résultats (F à I)</button></div>
       </details></div>`;
+  const fullBtn = `<button class="btn" id="xlsx-full" type="button" title="Toutes les colonnes A à J, avec les distances remplies">Télécharger le fichier complet (Excel)</button>`;
   let msg: string;
   let actions: string;
   el.dataset.state = '';
@@ -200,16 +215,16 @@ function renderNext() {
     const first = rows[0] ? state.rows.indexOf(rows[0]) : 0;
     const left = errs + warns ? ` Les lignes signalées (${errs + warns}) restent à vérifier.` : '';
     msg = `<b>Copié.</b> Dans Excel, cliquez la cellule de la colonne F (« Distance routière aller par personne ») sur la ${first ? `${first + 1}e` : 'première'} ligne de vos données, puis <kbd>Ctrl</kbd>+<kbd>V</kbd>.${left}`;
-    actions = copyBtn(false);
+    actions = `${copyBtn(false)}${fullBtn}`;
   } else if (errs + warns) {
     el.dataset.state = 'check';
     const parts = [warns ? `${warns} lieu${warns > 1 ? 'x' : ''} à vérifier` : '', errs ? `${errs} lieu${errs > 1 ? 'x' : ''} introuvable${errs > 1 ? 's' : ''}` : ''].filter(Boolean).join(' et ');
     msg = `<b>Distances calculées.</b> ${parts} : regardez ${warns + errs > 1 ? 'ces lignes' : 'cette ligne'} avant de recopier dans Excel.`;
-    actions = `<button class="btn primary big" id="check-first" type="button">Vérifier</button>${copyBtn(false)}`;
+    actions = `<button class="btn primary big" id="check-first" type="button">Vérifier</button>${copyBtn(false)}${fullBtn}`;
   } else {
     el.dataset.state = 'ready';
-    msg = `<b>Tout est calculé.</b> Recopiez les résultats dans votre fichier Excel (colonnes F à I).`;
-    actions = copyBtn(true);
+    msg = `<b>Tout est calculé.</b> Recopiez les résultats dans votre fichier Excel (colonnes F à I), ou téléchargez un fichier complet.`;
+    actions = `${copyBtn(true)}${fullBtn}`;
   }
   el.innerHTML = `<p>${msg}</p><div class="actions">${actions}</div>`;
   setBarH();
@@ -491,6 +506,7 @@ $('#next').addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t.closest('#run')) void runAll();
   else if (t.closest('#copy')) void copy(['F', 'G', 'H', 'I']);
+  else if (t.closest('#xlsx-full')) void exportXlsx(state.rows);
   else if (t.closest('[data-copy]')) void copy((t.closest<HTMLElement>('[data-copy]')!.dataset.copy === 'FG' ? ['F', 'G'] : ['F', 'G', 'H', 'I']));
   else if (t.closest('#check-first')) {
     const r = filled().find((x) => !isStale(x) && (x.status === 'warn' || x.status === 'error'));
@@ -544,20 +560,26 @@ function loadSample() {
 $('#sample').addEventListener('click', loadSample);
 $('#sample-empty').addEventListener('click', loadSample);
 $('#clear').addEventListener('click', () => {
-  if (!confirmClear()) return;
+  const kept = filled();
+  if (!kept.length) return toast('Le tableau est déjà vide.');
+  const backup = { rows: state.rows, selected };
   state.rows = [];
   selected = null;
+  copiedAt = 0;
+  openInspector(false);
   render();
-  persist();
+  flush();
+  toast(`Tableau vidé (${kept.length} ligne${kept.length > 1 ? 's' : ''}).`, 8000, {
+    label: 'Annuler',
+    run: () => {
+      state.rows = backup.rows;
+      selected = backup.selected;
+      render();
+      flush();
+      toast('Tableau restauré.');
+    },
+  });
 });
-let clearArmed = 0;
-function confirmClear() {
-  // two clicks within 4 s instead of a blocking confirm() dialog
-  if (Date.now() - clearArmed < 4000) return true;
-  clearArmed = Date.now();
-  toast('Cliquez encore sur « Vider le tableau » pour confirmer (pensez à exporter avant).', 4000);
-  return false;
-}
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') openInspector(false);
