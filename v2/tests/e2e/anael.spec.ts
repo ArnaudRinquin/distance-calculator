@@ -16,16 +16,18 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
   await expect(page.locator('#empty')).toBeVisible();
   await paste(page, SAMPLE_TSV);
   await expect(page.locator('#rows input[data-field="to"]').nth(6)).toHaveValue('Ruan nouranda canada');
-  await expect(page.locator('#run-count')).toHaveText('7');
+  await expect(page.locator('#next')).toContainText('7 déplacements prêts à calculer');
+  await expect(page.locator('#rows .chip.pend')).toHaveCount(7);
+  await expect(page.locator('#foot')).toContainText('Totaux partiels');
 
   await page.click('#run');
   await expect(page.locator('#rows .dot.run')).toHaveCount(0, { timeout: 90_000 });
-  await expect(page.locator('#run')).toBeEnabled();
+  await expect(page.locator('#next')).toContainText('Distances calculées');
 
   // Lyon: road and air filled, train → H uses road
   const lyon = row(page, 'Lyon');
-  await expect(lyon.locator('td.n.road')).toHaveText(/^\d{3},\d$/);
-  await expect(lyon.locator('td.n.air')).toHaveText(/^3\d\d,\d$/);
+  await expect(lyon.locator('td.n.road')).toHaveText(/^\d{3},\dkm$/);
+  await expect(lyon.locator('td.n.air')).toHaveText(/^3\d\d,\dkm$/);
   await expect(lyon.locator('td.n.road')).toHaveClass(/used/);
 
   // Canada typo: never a fake road number.
@@ -35,23 +37,23 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
   await ca.locator('.chip').click();
   await expect(page.locator('#inspector')).toHaveClass(/open/);
   if ((await ca.locator('td.n.air').textContent())?.trim()) {
-    await expect(ca.locator('td.n.road')).toHaveText('n/a');
-    await expect(ca.locator('td.n.air')).toHaveText(/5\s?\d{3},\d/);
-    await expect(ca.locator('.chip')).toContainText('à vérifier');
+    await expect(ca.locator('td.n.road')).toHaveText('pas de route');
+    await expect(ca.locator('td.n.air')).toHaveText(/5\s?\d{3},\dkm/);
+    await expect(ca.locator('.chip')).toContainText('À vérifier');
     await expect(page.locator('#inspector')).toContainText('Rouyn-Noranda');
   } else {
     // fix it by hand like the user would
     await page.fill('#look-to', 'Rouyn-Noranda, Québec');
     await page.locator('form[data-look="to"] button[type="submit"]').click();
     await page.locator('[data-results="to"] button').first().click();
-    await expect(ca.locator('td.n.road')).toHaveText('n/a');
-    await expect(ca.locator('td.n.air')).toHaveText(/5\s?\d{3},\d/);
+    await expect(ca.locator('td.n.road')).toHaveText('pas de route');
+    await expect(ca.locator('td.n.air')).toHaveText(/5\s?\d{3},\dkm/);
   }
   await page.keyboard.press('Escape');
 
   // Venue missing in OSM: city centre fallback, flagged, alternatives offered
   const nantes = row(page, 'Palais des Congrès, Nantes');
-  await expect(nantes.locator('.chip')).toContainText('à vérifier');
+  await expect(nantes.locator('.chip')).toContainText('À vérifier');
   await nantes.locator('.chip').click();
   await expect(page.locator('#inspector')).toContainText('centre-ville utilisé');
 
@@ -59,7 +61,7 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
   await page.fill('#look-to', 'Cité des Congrès, Nantes');
   await page.locator('form[data-look="to"] button[type="submit"]').click();
   await page.locator('[data-results="to"] button').filter({ hasText: 'Cité des Congrès' }).first().click();
-  await expect(nantes.locator('.chip')).toContainText('trouvés');
+  await expect(nantes.locator('.chip')).toContainText('OK');
 
   // Override H choice on one row
   await lyon.locator('[data-choice="air"]').click();
@@ -67,6 +69,7 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
 
   // Copy F..I back for Excel: 7 aligned lines
   await page.click('#copy');
+  await expect(page.locator('#next')).toContainText('Copié');
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   const lines = clip.split('\r\n');
   expect(lines).toHaveLength(7);
@@ -74,6 +77,7 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
   expect(lines[0]!.split('\t')).toHaveLength(4);
 
   // Export
+  await page.getByText('Télécharger').click();
   const [x] = await Promise.all([page.waitForEvent('download'), page.click('#xlsx')]);
   expect(x.suggestedFilename()).toMatch(/\.xlsx$/);
 
@@ -82,5 +86,5 @@ test('paste her sheet, compute, check places, copy back, export, reload', async 
   // Persistence
   await page.reload();
   await expect(row(page, 'Lyon').locator('td.n.air')).toHaveClass(/used/);
-  await expect(row(page, 'Palais des Congrès, Nantes').locator('.chip')).toContainText('trouvés');
+  await expect(row(page, 'Palais des Congrès, Nantes').locator('.chip')).toContainText('OK');
 });

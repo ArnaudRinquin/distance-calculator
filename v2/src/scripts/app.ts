@@ -74,38 +74,44 @@ const FIELDS: { key: EditableKey; col: number; cls: string; label: string }[] = 
 
 const tone = (g?: GeoResult) => (!g ? 'none' : g.confidence === 'none' ? 'bad' : g.confidence === 'low' ? 'warn' : 'good');
 
+const km = (n: number | null | undefined) => (n == null ? '' : `${fmtKm(n)}<small class="u">km</small>`);
+
 function statusCell(r: Row) {
   if (isEmpty(r)) return '';
-  if (r.status === 'running') return `<span class="chip run"><span class="dot run"></span>recherche…</span>`;
-  if (!r.from.trim() || !r.to.trim()) return `<span class="chip"><span class="dot"></span>adresse manquante</span>`;
-  if (isStale(r)) return `<span class="chip"><span class="dot"></span>à calculer</span>`;
-  if (r.status === 'error') return `<button class="chip bad" data-inspect type="button"><span class="dot bad"></span>${esc(r.error ?? 'erreur')}</button>`;
-  const t = [tone(r.fromGeo), tone(r.toGeo)].includes('warn') ? 'warn' : 'good';
-  const label = t === 'warn' ? 'à vérifier' : 'trouvés';
-  return `<button class="chip ${t}" data-inspect type="button" title="${esc(`${r.fromGeo?.label} → ${r.toGeo?.label}`)}"><span class="dot ${t}"></span>${label}<span class="to">${esc(r.toGeo?.label ?? '')}</span></button>`;
+  if (r.status === 'running') return `<span class="chip run"><span class="dot run"></span>Calcul…</span>`;
+  if (!r.from.trim() || !r.to.trim()) return `<span class="chip"><span class="dot"></span>Départ ou arrivée manquant</span>`;
+  if (isStale(r)) return r.computedFor ? `<span class="chip pend"><span class="dot pend"></span>Modifié · à recalculer</span>` : `<span class="chip pend"><span class="dot pend"></span>Pas encore calculé</span>`;
+  if (r.status === 'error') return `<button class="chip bad" data-inspect type="button"><span class="dot bad"></span>${esc(r.error ?? 'Erreur')}</button>`;
+  const warn = [tone(r.fromGeo), tone(r.toGeo)].includes('warn');
+  return warn
+    ? `<button class="chip warn" data-inspect type="button"><span class="dot warn"></span>À vérifier<span class="to">${esc(r.toGeo?.label ?? '')}</span></button>`
+    : `<button class="chip good" data-inspect type="button" title="${esc(`${r.fromGeo?.label} → ${r.toGeo?.label}`)}"><span class="dot good"></span>OK<span class="to">${esc(r.toGeo?.label ?? '')}</span></button>`;
 }
+
+const autoChoice = (r: Row) => (isPlane(r.mode) || r.roadKm === null ? 'air' : 'road');
 
 function kmCells(r: Row) {
   const stale = isStale(r) || r.status === 'running';
   const d = derived(r);
   const ch = effectiveChoice(r);
-  const auto = r.choice === null;
-  const F = r.roadKm === null ? `<span class="na" title="${esc(r.roadNote ?? '')}">n/a</span>` : fmtKm(r.roadKm);
-  const has = r.roadKm !== undefined || r.airKm !== undefined;
-  const toggle = has
-    ? `<span class="pick" role="group" aria-label="Kilomètres utilisés pour A/R">
-        <button type="button" data-choice="road" aria-pressed="${ch === 'road'}" ${r.roadKm === null ? 'disabled' : ''} title="Utiliser la distance routière">R</button><button type="button" data-choice="air" aria-pressed="${ch === 'air'}" title="Utiliser la distance aérienne">A</button>
+  const has = !stale && (r.roadKm !== undefined || r.airKm !== undefined);
+  const F = r.roadKm === null ? `<span class="na" title="${esc(r.roadNote ?? '')}">pas de route</span>` : km(r.roadKm);
+  const choice = has
+    ? `<span class="pick" role="group" aria-label="Distance comptée pour l’aller-retour">
+        <button type="button" data-choice="road" aria-pressed="${ch === 'road'}" ${r.roadKm === null ? 'disabled title="Pas de trajet routier possible"' : ''}>route</button><button type="button" data-choice="air" aria-pressed="${ch === 'air'}">avion</button>
       </span>`
     : '';
-  return `<td class="n road ${stale ? 'stale' : ''} ${ch === 'road' && has ? 'used' : ''}">${F}</td>
-    <td class="n air ${stale ? 'stale' : ''} ${ch === 'air' && has ? 'used' : ''}">${fmtKm(r.airKm)}</td>
-    <td class="n h ${stale ? 'stale' : ''}"><span class="hin">${toggle}<span class="v ${auto ? '' : 'manual'}">${fmtKm(d.H)}</span></span></td>
-    <td class="n i ${stale ? 'stale' : ''}">${fmtKm(d.I)}</td>`;
+  const cls = stale ? 'stale' : '';
+  return `<td class="n road ${cls} ${ch === 'road' && has ? 'used' : ''}">${F}</td>
+    <td class="n air ${cls} ${ch === 'air' && has ? 'used' : ''}">${km(r.airKm)}</td>
+    <td class="choice">${choice}</td>
+    <td class="n h ${cls}">${km(d.H)}</td>
+    <td class="n i ${cls}">${km(d.I)}</td>`;
 }
 
 function rowHtml(r: Row, i: number) {
   const input = (f: (typeof FIELDS)[number]) =>
-    `<td class="${f.cls}"><input data-field="${f.key}" data-col="${f.col}" value="${esc(r[f.key])}" aria-label="Ligne ${i + 1}, ${f.label}" autocomplete="off" spellcheck="false" ${f.key === 'people' || f.key === 'hotel' ? 'inputmode="decimal"' : ''} /></td>`;
+    `<td class="${f.cls}"><input data-field="${f.key}" data-col="${f.col}" value="${esc(r[f.key])}" title="${esc(r[f.key])}" aria-label="Ligne ${i + 1}, ${f.label}" autocomplete="off" spellcheck="false" ${f.key === 'people' || f.key === 'hotel' ? 'inputmode="decimal"' : ''} /></td>`;
   return `<tr data-id="${r.id}" class="${r.id === selected ? 'sel' : ''}">
     <td class="idx">${i + 1}</td>
     ${FIELDS.map(input).join('')}
@@ -120,54 +126,99 @@ function render() {
   rowsEl.innerHTML = state.rows.map(rowHtml).join('');
   $('#empty').hidden = state.rows.some((r) => !isEmpty(r));
   renderFoot();
-  renderRun();
+  renderNext();
   renderInspector();
 }
 
 function refreshRow(r: Row) {
   const tr = rowsEl.querySelector<HTMLTableRowElement>(`tr[data-id="${r.id}"]`);
   if (!tr) return render();
-  tr.querySelectorAll('td.n, td.st').forEach((td) => td.remove());
+  tr.querySelectorAll('td.n, td.choice, td.st').forEach((td) => td.remove());
   const modeTd = tr.querySelector('input[data-field="mode"]')!.closest('td')!;
   modeTd.insertAdjacentHTML('beforebegin', kmCells(r));
   tr.insertAdjacentHTML('beforeend', `<td class="st">${statusCell(r)}</td>`);
 }
 
+const filled = () => state.rows.filter((r) => !isEmpty(r));
+const todo = () => state.rows.filter((r) => r.from.trim() && r.to.trim() && (isStale(r) || r.status === 'error' || r.status === 'idle'));
+const fresh = (r: Row) => !isStale(r) && r.status !== 'running' && r.status !== 'idle';
+
 function renderFoot() {
-  const rows = state.rows.filter((r) => !isEmpty(r));
-  const sum = (f: (r: Row) => number | null | undefined) => rows.reduce((s, r) => s + (f(r) ?? 0), 0);
-  const done = rows.filter((r) => r.airKm != null && !isStale(r));
-  const warn = rows.filter((r) => !isStale(r) && r.status === 'warn').length;
-  const err = rows.filter((r) => !isStale(r) && r.status === 'error').length;
+  const rows = filled();
+  const done = rows.filter((r) => fresh(r) && r.airKm != null);
+  const sum = (f: (r: Row) => number | null | undefined) => done.reduce((s, r) => s + (f(r) ?? 0), 0);
   const people = rows.reduce((s, r) => s + (Number(r.people.replace(',', '.')) || 0), 0);
+  const partial = done.length < rows.length;
+  const total = (f: (r: Row) => number | null | undefined) => (done.length ? km(sum(f)) : '—');
   $('#foot').innerHTML = rows.length
-    ? `<tr>
-    <td colspan="2" class="lbl-cell"><span class="lbl">Total</span>${rows.length} déplacement${rows.length > 1 ? 's' : ''}</td>
-    <td class="n"><span class="lbl">pers.</span>${people || ''}</td>
-    <td colspan="3" class="msg">${done.length}/${rows.length} calculés${warn ? ` · <b class="w">${warn} à vérifier</b>` : ''}${err ? ` · <b class="e">${err} en erreur</b>` : ''}</td>
-    <td class="n road"><span class="lbl">Σ route</span>${fmtKm(sum((r) => r.roadKm))}</td>
-    <td class="n air"><span class="lbl">Σ aérien</span>${fmtKm(sum((r) => r.airKm))}</td>
-    <td class="n"><span class="lbl">Σ A/R</span>${fmtKm(sum((r) => derived(r).H))}</td>
-    <td class="n total"><span class="lbl">Σ total</span>${fmtKm(sum((r) => derived(r).I))}</td>
+    ? `<tr class="${partial ? 'partial' : ''}">
+    <td colspan="6" class="lbl-cell"><span class="lbl">${partial ? 'Totaux partiels' : 'Totaux'}</span>${partial ? `${done.length} déplacement${done.length > 1 ? 's' : ''} calculé${done.length > 1 ? 's' : ''} sur ${rows.length}` : `${rows.length} déplacement${rows.length > 1 ? 's' : ''}`}${people ? ` · ${people} personne${people > 1 ? 's' : ''}` : ''}</td>
+    <td class="n road"><span class="lbl">route</span>${total((r) => r.roadKm)}</td>
+    <td class="n air"><span class="lbl">avion</span>${total((r) => r.airKm)}</td>
+    <td></td>
+    <td class="n"><span class="lbl">aller-retour</span>${total((r) => derived(r).H)}</td>
+    <td class="n total"><span class="lbl">toutes personnes</span>${total((r) => derived(r).I)}</td>
     <td colspan="2"></td>
   </tr>`
     : '';
 }
 
-const todo = () => state.rows.filter((r) => r.from.trim() && r.to.trim() && (isStale(r) || r.status === 'error' || r.status === 'idle'));
+/* ---------- the "next step" strip: one message, one primary action ---------- */
 
-function renderRun() {
-  const n = todo().length;
-  const c = $('#run-count');
-  c.hidden = !n || running;
-  c.textContent = String(n);
-  $<HTMLButtonElement>('#run').classList.toggle('pulse', n > 0 && !running);
+let progress: { done: number; total: number } | null = null;
+let copiedAt = 0;
+
+function renderNext() {
+  const el = $('#next');
+  const rows = filled();
+  el.hidden = rows.length === 0;
+  if (!rows.length) return;
+  const pending = todo().filter((r) => r.status !== 'error');
+  const errs = rows.filter((r) => !isStale(r) && r.status === 'error').length;
+  const warns = rows.filter((r) => !isStale(r) && r.status === 'warn').length;
+  const copyBtn = (primary: boolean) => `<div class="split">
+      <button class="btn ${primary ? 'primary' : ''}" id="copy" type="button">${copiedAt ? 'Copier à nouveau' : 'Copier les résultats pour Excel'}</button>
+      <details class="menu"><summary class="btn ${primary ? 'primary' : ''} caret" aria-label="Autres façons de copier"></summary>
+        <div class="pop"><button type="button" data-copy="FG">Copier seulement les distances route et avion (colonnes F et G)</button><button type="button" data-copy="FGHI">Copier les 4 colonnes de résultats (F à I)</button></div>
+      </details></div>`;
+  let msg: string;
+  let actions: string;
+  el.dataset.state = '';
+  if (progress) {
+    el.dataset.state = 'running';
+    msg = `<b>Calcul en cours…</b> ${progress.done} sur ${progress.total}. Les lieux et les itinéraires sont cherchés en ligne.`;
+    actions = `<div class="bar-prog" role="progressbar" aria-valuemin="0" aria-valuemax="${progress.total}" aria-valuenow="${progress.done}"><i style="width:${(progress.done / progress.total) * 100}%"></i></div>`;
+  } else if (pending.length) {
+    const changed = pending.some((r) => r.computedFor);
+    el.dataset.state = 'todo';
+    msg = changed
+      ? `<b>${pending.length} ligne${pending.length > 1 ? 's' : ''} modifiée${pending.length > 1 ? 's' : ''}.</b> Recalculez pour mettre les distances à jour.`
+      : `<b>${pending.length} déplacement${pending.length > 1 ? 's' : ''} prêt${pending.length > 1 ? 's' : ''} à calculer.</b> Cela prend quelques secondes.`;
+    actions = `<button class="btn primary big" id="run" type="button">${changed ? 'Recalculer' : 'Calculer les distances'}</button>`;
+  } else if (copiedAt) {
+    el.dataset.state = 'copied';
+    const first = rows[0] ? state.rows.indexOf(rows[0]) : 0;
+    const left = errs + warns ? ` Les lignes signalées (${errs + warns}) restent à vérifier.` : '';
+    msg = `<b>Copié.</b> Dans Excel, cliquez la cellule de la colonne F (« Distance routière aller par personne ») sur la ${first ? `${first + 1}e` : 'première'} ligne de vos données, puis <kbd>Ctrl</kbd>+<kbd>V</kbd>.${left}`;
+    actions = copyBtn(false);
+  } else if (errs + warns) {
+    el.dataset.state = 'check';
+    const parts = [warns ? `${warns} lieu${warns > 1 ? 'x' : ''} à vérifier` : '', errs ? `${errs} lieu${errs > 1 ? 'x' : ''} introuvable${errs > 1 ? 's' : ''}` : ''].filter(Boolean).join(' et ');
+    msg = `<b>Distances calculées.</b> ${parts} : regardez ${warns + errs > 1 ? 'ces lignes' : 'cette ligne'} avant de recopier dans Excel.`;
+    actions = `<button class="btn primary big" id="check-first" type="button">Vérifier</button>${copyBtn(false)}`;
+  } else {
+    el.dataset.state = 'ready';
+    msg = `<b>Tout est calculé.</b> Recopiez les résultats dans votre fichier Excel (colonnes F à I).`;
+    actions = copyBtn(true);
+  }
+  el.innerHTML = `<p>${msg}</p><div class="actions">${actions}</div>`;
+  setBarH();
 }
 
 /* ---------- inspector ---------- */
 
 function placeLine(p: Place) {
-  return `${esc(p.label)} <small>${esc(p.kind)} · ${esc(p.source)}</small>`;
+  return `<span title="Source : ${esc(p.source)}">${esc(p.label)}</span> <small>${esc(p.kind)}</small>`;
 }
 
 function sideBlock(r: Row, side: 'from' | 'to') {
@@ -175,14 +226,14 @@ function sideBlock(r: Row, side: 'from' | 'to') {
   const g = side === 'from' ? r.fromGeo : r.toGeo;
   const title = side === 'from' ? 'Départ' : 'Arrivée';
   const pinned = !!state.pins[norm(q)];
-  if (!q.trim()) return `<section class="side"><h3>${title}</h3><p class="muted">Vide.</p></section>`;
+  if (!q.trim()) return `<section class="side"><h3>${title}</h3><p class="muted">Non renseigné.</p></section>`;
   const t = tone(g);
-  const head = `<p class="typed">Saisi : <q>${esc(q)}</q></p>`;
-  if (!g || isStale(r)) return `<section class="side"><h3>${title}</h3>${head}<p class="muted">Pas encore cherché. Cliquez sur <em>Calculer</em>.</p></section>`;
+  const head = `<p class="typed">Vous avez écrit : <q>${esc(q)}</q></p>`;
+  if (!g || isStale(r)) return `<section class="side"><h3>${title}</h3>${head}<p class="muted">Pas encore cherché : lancez le calcul.</p></section>`;
   return `<section class="side">
     <h3>${title} <span class="badge ${t}">${t === 'good' ? 'fiable' : t === 'warn' ? 'à vérifier' : 'introuvable'}</span></h3>
     ${head}
-    <p class="found"><span class="dot ${t}"></span>${t === 'bad' ? 'Aucun lieu trouvé' : placeLine(g)}</p>
+    <p class="found"><span class="dot ${t}"></span>${t === 'bad' ? 'Aucun lieu trouvé' : `Trouvé : ${placeLine(g)}`}</p>
     ${g.note ? `<p class="note ${t}">${esc(g.note)}</p>` : ''}
     ${g.alternatives.length ? `<p class="alts-h">Autres possibilités</p><div class="alts">${g.alternatives.map((a, i) => `<button type="button" data-alt="${side}:${i}">${placeLine(a)}</button>`).join('')}</div>` : ''}
     ${t === 'good' ? '<details class="fix"><summary>Ce n’est pas le bon lieu ?</summary>' : ''}
@@ -209,19 +260,19 @@ function renderInspector() {
   const el = $('#inspector');
   const r = state.rows.find((x) => x.id === selected && !isEmpty(x));
   const s = engine.stats();
-  const foot = `<p class="stats">Cette session : ${s.calls} requête${s.calls > 1 ? 's' : ''}, ${s.hits} évitée${s.hits > 1 ? 's' : ''} grâce au cache.</p>`;
+  const foot = `<p class="stats">${s.calls} recherche${s.calls > 1 ? 's' : ''} en ligne depuis l’ouverture de la page, ${s.hits} évitée${s.hits > 1 ? 's' : ''} (déjà connue${s.hits > 1 ? 's' : ''}).</p>`;
   if (!r) {
-    el.innerHTML = `<div class="ins-head"><h2>Vérifier les lieux</h2>${closeBtn}</div><p class="muted">Cliquez sur la colonne « Lieux trouvés » d’une ligne pour voir à quoi correspondent le départ et l’arrivée, et corriger si besoin.</p>${foot}`;
+    el.innerHTML = `<div class="ins-head"><h2>Vérifier les lieux</h2>${closeBtn}</div><p class="muted">Cliquez sur la colonne « Vérification des lieux » d’une ligne pour voir à quoi correspondent son départ et son arrivée.</p>${foot}`;
     return;
   }
   const d = derived(r);
   const ch = effectiveChoice(r);
-  const why = r.choice ? 'choisi à la main' : isPlane(r.mode) ? 'mode « avion »' : r.roadKm === null ? 'pas de route possible' : 'par défaut';
+  const why = r.choice ? 'votre choix' : isPlane(r.mode) ? 'le transport est l’avion' : r.roadKm === null ? 'pas de trajet routier possible' : 'choix par défaut';
   el.innerHTML = `<div class="ins-head"><h2>Ligne ${state.rows.indexOf(r) + 1}${r.event ? ` · <span>${esc(r.event)}</span>` : ''}</h2>${closeBtn}</div>
     <div class="res">
-      <div class="road"><span>Route aller</span><b>${r.roadKm === null ? 'n/a' : fmtKm(r.roadKm) || '—'}</b></div>
-      <div class="air"><span>Aérien aller</span><b>${fmtKm(r.airKm) || '—'}</b></div>
-      <p>${r.roadNote ? `${esc(r.roadNote)} ` : ''}${d.H != null ? `A/R calculé sur la distance <b>${ch === 'road' ? 'routière' : 'aérienne'}</b> (${why}).` : ''}</p>
+      <div class="road"><span>Distance route, aller</span><b>${r.roadKm === null ? 'pas de route' : r.roadKm == null ? '—' : `${fmtKm(r.roadKm)} km`}</b></div>
+      <div class="air"><span>Distance avion, aller</span><b>${r.airKm == null ? '—' : `${fmtKm(r.airKm)} km`}</b></div>
+      <p>${r.roadNote ? `${esc(r.roadNote)} ` : ''}${d.H != null ? `Aller-retour compté en <b>${ch === 'road' ? 'route' : 'avion'}</b> (${why}) : ${fmtKm(d.H)} km par personne.` : ''}</p>
     </div>
     ${sideBlock(r, 'from')}
     ${sideBlock(r, 'to')}
@@ -246,14 +297,14 @@ async function runAll() {
     return;
   }
   running = true;
-  const btn = $<HTMLButtonElement>('#run');
-  btn.disabled = true;
+  copiedAt = 0;
   list.forEach((r) => {
     r.status = 'running';
     refreshRow(r);
   });
-  renderRun();
   let done = 0;
+  progress = { done, total: list.length };
+  renderNext();
   const queue = [...list];
   await Promise.all(
     Array.from({ length: 3 }, async () => {
@@ -267,20 +318,18 @@ async function runAll() {
           state.rows[i] = { ...out, event: cur.event, people: cur.people, hotel: cur.hotel, from: cur.from, to: cur.to, mode: cur.mode, choice: cur.choice };
           refreshRow(state.rows[i]!);
         }
-        $('#run-label').textContent = `Calcul… ${++done}/${list.length}`;
+        progress = { done: ++done, total: list.length };
+        renderNext();
         renderFoot();
         persist();
       }
     }),
   );
   running = false;
-  btn.disabled = false;
-  $('#run-label').textContent = 'Calculer';
+  progress = null;
   renderFoot();
-  renderRun();
+  renderNext();
   renderInspector();
-  const warn = list.filter((r) => state.rows.find((x) => x.id === r.id)?.status === 'warn').length;
-  toast(warn ? `${list.length} lignes calculées · ${warn} lieu${warn > 1 ? 'x' : ''} à vérifier` : `${list.length} ligne${list.length > 1 ? 's' : ''} calculée${list.length > 1 ? 's' : ''}`);
 }
 
 /** After pinning a place for an address text, recompute every row using it. */
@@ -297,6 +346,7 @@ async function recomputeUsing(q: string) {
     refreshRow(r);
   }
   renderFoot();
+  renderNext();
   renderInspector();
   persist();
 }
@@ -310,9 +360,10 @@ rowsEl.addEventListener('input', (e) => {
   const field = inp.dataset.field as EditableKey;
   r[field] = inp.value;
   if (field === 'mode') inp.classList.toggle('plane', isPlane(r.mode));
+  copiedAt = 0;
   refreshRow(r);
   renderFoot();
-  renderRun();
+  renderNext();
   persist();
   if (state.rows.indexOf(r) >= state.rows.length - MIN_BLANK) {
     const before = state.rows.length;
@@ -335,10 +386,12 @@ rowsEl.addEventListener('click', (e) => {
   const ch = t.closest<HTMLButtonElement>('[data-choice]');
   if (ch) {
     const want = ch.dataset.choice as 'road' | 'air';
-    const auto = isPlane(r.mode) ? 'air' : r.roadKm === null ? 'air' : 'road';
-    r.choice = want === auto ? null : want;
+    r.choice = want === autoChoice(r) ? null : want;
+    copiedAt = 0;
     refreshRow(r);
     renderFoot();
+    renderNext();
+    renderInspector();
     persist();
   }
   select(r.id);
@@ -363,8 +416,9 @@ function pasteBlock(text: string, rowIndex: number, focusCol: number | null) {
   render();
   persist();
   const n = ids.length;
-  const startLetter = 'ABCDEFGHIJ'[start];
-  toast(`${n} ligne${n > 1 ? 's' : ''} collée${n > 1 ? 's' : ''} à partir de la colonne ${startLetter}. Cliquez sur « Calculer ».`, 3500);
+  copiedAt = 0;
+  renderNext();
+  toast(start === 3 && parseTsv(text)[0]!.length <= 2 ? `${n} ligne${n > 1 ? 's' : ''} collée${n > 1 ? 's' : ''} dans Départ et Arrivée.` : `${n} ligne${n > 1 ? 's' : ''} collée${n > 1 ? 's' : ''}.`);
   if (ids[0]) select(ids[0]);
 }
 
@@ -433,21 +487,36 @@ $('#inspector').addEventListener('submit', async (e) => {
 
 /* ---------- events: toolbar ---------- */
 
-$('#run').addEventListener('click', () => void runAll());
+$('#next').addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('#run')) void runAll();
+  else if (t.closest('#copy')) void copy(['F', 'G', 'H', 'I']);
+  else if (t.closest('[data-copy]')) void copy((t.closest<HTMLElement>('[data-copy]')!.dataset.copy === 'FG' ? ['F', 'G'] : ['F', 'G', 'H', 'I']));
+  else if (t.closest('#check-first')) {
+    const r = filled().find((x) => !isStale(x) && (x.status === 'warn' || x.status === 'error'));
+    if (r) {
+      select(r.id);
+      openInspector(true);
+    }
+  }
+});
 
 async function copy(cols: ('F' | 'G' | 'H' | 'I')[]) {
-  const pending = todo().length;
+  const pending = todo().filter((r) => r.status !== 'error').length;
+  const missing = filled().filter((r) => !isStale(r) && r.status === 'error').length;
   const { text, lines, firstRow } = copyBlock(state.rows, cols);
   if (!lines) return toast('Rien à copier pour l’instant.');
   try {
     await navigator.clipboard.writeText(text);
-    toast(`${lines} ligne${lines > 1 ? 's' : ''} copiée${lines > 1 ? 's' : ''} (${cols[0]} → ${cols[cols.length - 1]}). Dans Excel : cellule ${cols[0]} de la ligne ${firstRow + 1} de vos données, puis Ctrl+V.${pending ? ` Attention : ${pending} ligne(s) pas encore calculée(s).` : ''}`, 5000);
+    void firstRow;
+    copiedAt = Date.now();
+    renderNext();
+    const notes = [pending ? `${pending} ligne${pending > 1 ? 's' : ''} pas encore calculée${pending > 1 ? 's' : ''}` : '', missing ? `${missing} ligne${missing > 1 ? 's' : ''} sans distance (lieu introuvable)` : ''].filter(Boolean).join(', ');
+    toast(`${lines} ligne${lines > 1 ? 's' : ''} copiée${lines > 1 ? 's' : ''}.${notes ? ` ${notes[0]!.toUpperCase()}${notes.slice(1)}.` : ''}`, 3500);
   } catch {
     toast('Le navigateur a refusé l’accès au presse-papiers.');
   }
 }
-$('#copy').addEventListener('click', () => void copy(['F', 'G', 'H', 'I']));
-document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) => b.addEventListener('click', () => void copy(b.dataset.copy === 'FG' ? ['F', 'G'] : ['F', 'G', 'H', 'I'])));
 
 $('#xlsx').addEventListener('click', () => void exportXlsx(state.rows));
 $('#csv').addEventListener('click', () => exportCsv(state.rows));
@@ -503,8 +572,14 @@ document.addEventListener('click', (e) => {
 });
 
 // the drawer sits under the sticky toolbar (which may wrap on small screens)
-const setBarH = () => document.documentElement.style.setProperty('--bar-h', `${$('.bar').getBoundingClientRect().height}px`);
-new ResizeObserver(setBarH).observe($('.bar'));
+function setBarH() {
+  const root = document.documentElement.style;
+  root.setProperty('--bar-h', `${$('.bar').getBoundingClientRect().height}px`);
+  root.setProperty('--next-h', `${$('#next').hidden ? 0 : $('#next').getBoundingClientRect().height}px`);
+}
+const ro = new ResizeObserver(setBarH);
+ro.observe($('.bar'));
+ro.observe($('#next'));
 setBarH();
 
 render();

@@ -20,41 +20,31 @@ import '../styles/app.css';
           <span class="mark" aria-hidden="true">km</span>
           <div>
             <h1>Distances des déplacements</h1>
-            <p class="saved" id="saved" aria-live="polite">Enregistré dans ce navigateur</p>
+            <p class="lede">Pour chaque déplacement : la distance <b class="t-road">par la route</b> et la distance <b class="t-air">en avion</b> (à vol d’oiseau), en kilomètres. Vous choisissez ensuite, ligne par ligne, laquelle compter.</p>
           </div>
         </div>
         <div class="tools">
-          <button class="btn primary" id="run" type="button"><span id="run-label">Calculer</span><span class="count" id="run-count" hidden></span></button>
-          <div class="split">
-            <button class="btn accent" id="copy" type="button" title="Copie les colonnes F à I, ligne par ligne, pour les coller dans Excel">Copier F → I</button>
-            <details class="menu">
-              <summary class="btn accent caret" aria-label="Autres copies"></summary>
-              <div class="pop">
-                <button type="button" data-copy="FG">Copier F → G seulement (route + aérien)</button>
-                <button type="button" data-copy="FGHI">Copier F → I</button>
-              </div>
-            </details>
-          </div>
-          <span class="sep" aria-hidden="true"></span>
-          <button class="btn" id="xlsx" type="button">Excel</button>
-          <button class="btn" id="csv" type="button">CSV</button>
+          <span class="saved" id="saved" aria-live="polite"></span>
+          <details class="menu">
+            <summary class="btn ghost">Télécharger</summary>
+            <div class="pop">
+              <button type="button" id="xlsx">Fichier Excel (.xlsx) avec tout le tableau</button>
+              <button type="button" id="csv">Fichier CSV</button>
+            </div>
+          </details>
           <details class="menu">
             <summary class="btn ghost" aria-label="Plus d’options">•••</summary>
             <div class="pop">
-              <button type="button" id="json-out">Exporter la sauvegarde (.json)</button>
-              <button type="button" id="json-in">Restaurer une sauvegarde…</button>
-              <button type="button" id="sample">Charger l’exemple</button>
+              <button type="button" id="sample">Charger un exemple</button>
+              <button type="button" id="json-out">Sauvegarder le tableau (fichier .json)</button>
+              <button type="button" id="json-in">Ouvrir une sauvegarde…</button>
               <button type="button" id="clear" class="danger">Vider le tableau</button>
             </div>
           </details>
         </div>
       </header>
 
-      <ol class="steps" aria-label="Mode d’emploi">
-        <li><b>1</b> Copiez vos lignes dans Excel (colonnes A à J, ou juste Départ + Arrivée) et collez-les ici.</li>
-        <li><b>2</b> Cliquez sur <em>Calculer</em>, puis sur les lieux signalés <span class="dot warn" aria-hidden="true"></span> pour les vérifier.</li>
-        <li><b>3</b> <em>Copier F → I</em>, puis dans Excel collez sur la cellule F de la première ligne.</li>
-      </ol>
+      <section class="next" id="next" aria-live="polite" hidden></section>
 
       <main class="split-view">
         <section class="gridwrap" aria-label="Tableau des déplacements">
@@ -62,34 +52,35 @@ import '../styles/app.css';
             <table class="grid" id="grid">
               <colgroup>
                 <col class="c-idx" /><col class="c-event" /><col class="c-n" /><col class="c-n" /><col class="c-addr" /><col class="c-addr" />
-                <col class="c-km" /><col class="c-km" /><col class="c-h" /><col class="c-km" /><col class="c-mode" /><col class="c-st" />
+                <col class="c-km" /><col class="c-km" /><col class="c-choice" /><col class="c-km" /><col class="c-km" /><col class="c-mode" /><col class="c-st" />
               </colgroup>
               <thead>
-                <tr class="letters" aria-hidden="true">
-                  <th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th><th class="calc">F</th><th class="calc">G</th><th class="calc">H</th><th class="calc">I</th><th>J</th><th></th>
-                </tr>
                 <tr class="labels">
-                  <th class="idx" scope="col">#</th>
+                  <th class="idx" scope="col"><span class="sr-only">Ligne</span></th>
                   <th scope="col">Évènement</th>
-                  <th scope="col" class="r">Pers.</th>
-                  <th scope="col" class="r">Nuités</th>
+                  <th scope="col" class="r">Personnes</th>
+                  <th scope="col" class="r">Nuits d’hôtel</th>
                   <th scope="col">Départ</th>
                   <th scope="col">Arrivée</th>
-                  <th scope="col" class="r road">Route <small>aller/pers.</small></th>
-                  <th scope="col" class="r air">Aérien <small>aller/pers.</small></th>
-                  <th scope="col" class="r">A/R <small>/pers.</small></th>
-                  <th scope="col" class="r">A/R <small>total</small></th>
+                  <th scope="col" class="r road">Distance route<small>km, aller, par personne</small><i class="col">colonne F</i></th>
+                  <th scope="col" class="r air">Distance avion<small>km, aller, à vol d’oiseau</small><i class="col">colonne G</i></th>
+                  <th scope="col" class="choice">Compter en<small>pour l’aller-retour</small></th>
+                  <th scope="col" class="r">Aller-retour<small>km, par personne</small><i class="col">colonne H</i></th>
+                  <th scope="col" class="r">Aller-retour<small>km, toutes personnes</small><i class="col">colonne I</i></th>
                   <th scope="col">Transport</th>
-                  <th scope="col">Lieux trouvés</th>
+                  <th scope="col">Vérification des lieux</th>
                 </tr>
               </thead>
               <tbody id="rows"></tbody>
               <tfoot id="foot"></tfoot>
             </table>
             <div class="empty" id="empty" hidden>
-              <p class="big">Collez vos lignes Excel ici <kbd>Ctrl</kbd>+<kbd>V</kbd></p>
-              <p>Toutes les colonnes A → J, ou seulement Départ + Arrivée : le tableau s’adapte.</p>
-              <button class="btn" type="button" id="sample-empty">Essayer avec un exemple</button>
+              <p class="big">Commencez par coller vos déplacements</p>
+              <ol>
+                <li>Dans Excel, sélectionnez vos lignes : toutes les colonnes, ou seulement <b>Départ</b> et <b>Arrivée</b>.</li>
+                <li>Copiez (<kbd>Ctrl</kbd>+<kbd>C</kbd>), revenez ici et collez (<kbd>Ctrl</kbd>+<kbd>V</kbd>).</li>
+              </ol>
+              <button class="btn" type="button" id="sample-empty">Ou essayer avec un exemple</button>
             </div>
           </div>
         </section>
