@@ -143,7 +143,8 @@ import 'leaflet/dist/leaflet.css';
   let selected: string | null = null;
   let savedAt = saved?.savedAt ?? Date.now();
   const engine = createEngine(() => provider);
-  const SITE_COLORS = ['oklch(57% 0.19 32)', 'oklch(44% 0.11 255)', 'oklch(52% 0.11 140)', 'oklch(45% 0.14 330)'];
+  // site hues deliberately distinct from road (vermilion) / air (blue) series
+  const SITE_COLORS = ['oklch(42% 0.13 300)', 'oklch(50% 0.1 175)', 'oklch(60% 0.13 85)', 'oklch(38% 0.04 250)'];
 
   const map = L.map('map', { zoomControl: false, attributionControl: true }).setView([47.33, 0.75], 10);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
@@ -218,7 +219,7 @@ import 'leaflet/dist/leaflet.css';
             const tone = p.status === 'running' ? 'run' : p.status === 'error' ? 'bad' : p.status === 'warn' ? 'warn' : '';
             const on = p.id === selected;
             return `<div class="person ${on ? 'on' : ''}" data-id="${p.id}" tabindex="0">
-              <span class="d ${tone}"></span><span class="who">${esc(p.name) || 'Sans nom'}</span>
+              <span class="d ${tone}" title="${tone === 'warn' ? 'Adresse à vérifier' : tone === 'bad' ? 'Introuvable' : 'OK'}"></span><span class="who">${esc(p.name) || 'Sans nom'}</span>
               <span class="r">${km(p.roadKm)}<small>route</small></span><span class="a">${km(p.airKm)}<small>oiseau</small></span>
               <span class="where">${esc(p.fromGeo?.label ?? p.from)}</span>
             </div>${on ? detail(p) : ''}`;

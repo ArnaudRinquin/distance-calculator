@@ -25,5 +25,14 @@ const links = [
       <a href={`${base}/`} aria-current={current === 'index' ? 'page' : undefined}>Sommaire</a>
       {links.map(([k, l, n]) => <a href={`${base}/proto/${k}`} aria-current={current === k ? 'page' : undefined}><b>{l}</b>{n}</a>)}
     </nav>
+    <script>
+      // close dropdown menus after picking an action, or when clicking elsewhere
+      document.addEventListener('click', (e) => {
+        const t = e.target as HTMLElement;
+        document.querySelectorAll<HTMLDetailsElement>('details.menu[open]').forEach((d) => {
+          if (t.closest('.pop button') || !d.contains(t)) d.open = false;
+        });
+      });
+    </script>
   </body>
 </html>

@@ -49,13 +49,18 @@ Summary page: `docs/screens/index.jpg`.
 
 - **Google Maps (what was asked).** Geocoding API plus Routes API "Compute Route Matrix".
   - Needs a key hidden behind a Netlify function.
-  - Billed per element (origins × destinations). The Essentials tier has about 10k free elements a month, then a few $ per 1,000.
+  - Billed per element (origins × destinations). The Essentials tier has about 10k free elements a month, then about $5 per 1,000 at the first tier. *Unconfirmed: from search snippets of Google's pricing page, recheck the current price list.*
   - Best quality worldwide, and the only option that covers the old `gCountry` / `gCapital` / international lookups.
   - **Do not reuse the key embedded in the old .xlsm** (it belongs to the friend's former employer).
 - **Free, France.** Géoplateforme IGN geocoder `data.geopf.fr/geocodage`, which replaces `api-adresse.data.gouv.fr`.
   - That old domain was announced as shut down from early 2026 but still answered on 2026-12-16.
   - Same BAN data, no key, called directly from the browser (CORS OK). An older FAQ gives ~50 req/s per IP; the current limit on geopf is not confirmed.
-  - Very good on French addresses. It can return false positives: in real mode, "Lieu-dit Les Fourneaux, Bourg-Inconnu" was matched 88 km away, and "Saint-Cyr" went to the wrong homonym 190 km away. That argues for a visible check step.
+  - Very good on French addresses. It can still return false positives. Real-mode results on the sample:
+    - "Lieu-dit Les Fourneaux, Bourg-Inconnu" was matched 88 km away; it is now flagged "à vérifier" because of its low score.
+    - "Saint-Cyr" went to a homonym 190 km away.
+    - A fictional "ZA du Bois Ribert, Monts" first matched the ZA of another village (Thilouze). The sample now uses a real street.
+
+    That argues for a visible check step.
 - **Free routing.**
   - The OSRM demo server works (CORS OK) but has no SLA and is for demos only.
   - OpenRouteService: free key, quotas of roughly 2,000 directions / 500 matrix requests per day.
@@ -63,7 +68,7 @@ Summary page: `docs/screens/index.jpg`.
 - **Fit with each prototype:**
   - **A (live grid):** many small, frequent calls. Fine with BAN; a problem with a paid API or public OSRM. It would need a "compute" button instead of computing as you type.
   - **B:** low volume, so any source works.
-  - **C:** batch calls. It can use the BAN CSV bulk endpoint and *one* route matrix per site (N homes × 1 site), which is the cheapest option with Google.
+  - **C:** batch calls. It can use one route matrix per site (N homes × 1 site), which is the cheapest option with Google. The old API Adresse had a CSV bulk endpoint; *whether geopf offers one was not verified*.
   - **D:** also needs tiles. The prototype uses OSM community tiles, which is fine for a prototype. Production would use MapTiler, Stadia or IGN WMTS. With OSRM or Google you could draw the real route.
 - **Air distance** is always computed locally (haversine), at zero cost.
 
@@ -84,6 +89,24 @@ The macro's own "known problems" (CEDEX, cost per request, recalculation when a 
 - CEDEX: stripped, with a warning.
 - Cost per request: deduplication cache.
 - Recalculation on row insert: results are stored, never recomputed implicitly (except in A).
+
+## Verified
+
+In headless Chromium (Playwright):
+
+- **A:**
+  - Excel paste: 3 rows → 17 rows, still there after reload.
+  - A first row of city names only ("Tours ⇥ Monts") is not taken for a header.
+  - A single-column paste is not split on commas.
+  - JSON export → clear → restore works.
+  - XLSX download works.
+- **B:** add to the journal, still there after reload.
+- **C:** the full wizard, still there after reload. CSV and XLSX were opened and checked: `;`, BOM, decimal comma; XLSX has numeric cells and a TOTAL row.
+- **D:** paste, still there after reload, XLSX.
+- **Real mode:** A ran on BAN + OSRM (`a3-live.jpg`).
+- `astro check` and `build`: 0 errors.
+
+Design: frontend-design and a quick critique pass were done, but no full /polish pass. The critique fixes are in: D's site colours no longer reuse the road/air colours, the toast no longer covers the totals, and A's status chip copy is clearer.
 
 ## Recommendation
 

@@ -42,10 +42,23 @@ export function parseTable(text: string): string[][] {
   return rows;
 }
 
-const HEADER_RE = /^(d[ée]part|origine|from|start|domicile|arriv[ée]e|destination|to|end|site|travail|nom|name|collaborateur|salari[ée]|adresse)/i;
+const HEADER_WORDS = new Set(
+  ['depart', 'origine', 'from', 'start', 'domicile', 'adresse domicile', 'adresse', 'arrivee', 'destination', 'to', 'end', 'site', 'site de travail', 'lieu de travail', 'travail', 'nom', 'name', 'prenom', 'collaborateur', 'salarie', 'agent', 'personne', 'adresse depart', 'adresse arrivee'],
+);
+const normCell = (c: string) => c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]+/g, ' ').replace(/\s+/g, ' ').trim();
 
+/** Header only if a whole cell is a known column name (so "Tours" or "Tom B." never count). */
 export function looksLikeHeader(row: string[]) {
-  return row.filter((c) => HEADER_RE.test(c.trim())).length >= 1 && !row.some((c) => /\d{5}/.test(c));
+  return row.some((c) => HEADER_WORDS.has(normCell(c))) && !row.some((c) => /\d{5}/.test(c));
+}
+
+/** Excel paste: tabs + newlines only (addresses contain commas). */
+export function parseTsv(text: string): string[][] {
+  return text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.split('\t').map((c) => c.trim()))
+    .filter((r) => r.some((c) => c));
 }
 
 /** Rows → pairs. 2 cols: from,to · 3+ cols: name,from,to. */

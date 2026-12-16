@@ -2,7 +2,7 @@ import { uid, type Pair } from './core';
 
 // Synthetic commute dataset: 2 work sites, deliberately awkward inputs.
 const SIEGE = '12 rue Nationale, 37000 Tours';
-const ENTREPOT = 'ZA du Bois Ribert, 37260 Monts';
+const ENTREPOT = '15 rue de la Gare, 37260 Monts';
 
 const rows: [string, string, string][] = [
   ['Camille R.', '8 rue des Tanneurs, 37000 Tours', SIEGE],

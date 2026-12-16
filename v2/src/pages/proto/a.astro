@@ -170,7 +170,7 @@ import '@fontsource/ibm-plex-mono/500.css';
 
 <script>
   import { createEngine, totals, km, minutes, uid, type Pair, type Provider, type GeoResult } from '../../lib/core';
-  import { createStore, exportCsv, exportXlsx, parseTable, rowsToPairs, pickFile, savedAgo, looksLikeHeader } from '../../lib/io';
+  import { createStore, exportCsv, exportXlsx, parseTable, parseTsv, rowsToPairs, pickFile, savedAgo, looksLikeHeader } from '../../lib/io';
   import { seedPairs } from '../../lib/seed';
   import { $, esc, debounce, geoTone, toast } from '../../lib/ui';
 
@@ -206,7 +206,7 @@ import '@fontsource/ibm-plex-mono/500.css';
     if (p.status === 'running') return `<span class="chip"><span class="dot"></span>recherche…</span>`;
     if (p.status === 'error' && !p.fromGeo) return `<span class="chip bad"><span class="dot bad"></span>service indisponible</span>`;
     const worst = [p.fromGeo, p.toGeo].map(geoTone).sort((a, b) => ['bad', 'warn', 'good', 'none'].indexOf(a) - ['bad', 'warn', 'good', 'none'].indexOf(b))[0];
-    const text = worst === 'bad' ? 'introuvable' : worst === 'warn' ? 'à vérifier' : `${p.fromGeo?.precision} → ${p.toGeo?.precision}`;
+    const text = worst === 'bad' ? 'introuvable' : worst === 'warn' ? 'à vérifier' : p.fromGeo?.precision === 'adresse' ? 'adresse exacte' : `départ : ${p.fromGeo?.precision}`;
     return `<button class="chip ${worst}" data-inspect><span class="dot ${worst}"></span>${esc(text)}</button>`;
   }
 
@@ -395,7 +395,7 @@ import '@fontsource/ibm-plex-mono/500.css';
     if (!/[\t\n]/.test(text.trim())) return; // single value: native paste
     e.preventDefault();
     const inp = e.target as HTMLInputElement;
-    let rows = parseTable(text);
+    let rows = text.includes('\t') || !text.includes(';') ? parseTsv(text) : parseTable(text);
     if (rows.length && looksLikeHeader(rows[0]!)) rows = rows.slice(1);
     const startCol = COLS.indexOf(inp.dataset.col as (typeof COLS)[number]);
     let idx = pairs.findIndex((x) => x.id === inp.closest('tr')!.dataset.id);
