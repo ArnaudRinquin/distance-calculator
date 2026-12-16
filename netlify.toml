@@ -1,0 +1,16 @@
+# Netlify builds the v2 app (Astro + TypeScript) in v2/.
+# The legacy React app at the repo root keeps deploying to GitHub Pages from main.
+[build]
+  base = "v2"
+  command = "pnpm build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Robots-Tag = "noindex"
