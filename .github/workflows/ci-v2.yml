@@ -1,0 +1,28 @@
+name: CI (v2)
+
+on:
+  pull_request:
+    paths: ['v2/**', 'netlify.toml', '.github/workflows/ci-v2.yml']
+  push:
+    branches: [main]
+    paths: ['v2/**']
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: v2/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: v2/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm build

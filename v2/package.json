@@ -1,24 +1,27 @@
 {
-  "name": "distance-v2-protos",
+  "name": "distances-deplacements",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "astro dev --port 4321",
     "build": "astro check && astro build",
-    "preview": "astro preview --port 4321"
+    "preview": "astro preview --port 4321",
+    "test": "vitest run",
+    "test:live": "LIVE=1 vitest run tests/live.test.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
     "@fontsource-variable/instrument-sans": "^5.3.1",
-    "@fontsource/fraunces": "^5.3.2",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "astro": "^5.18.2",
-    "leaflet": "^1.9.4",
     "write-excel-file": "^4.1.17"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@types/leaflet": "^1.9.23",
-    "typescript": "^5.9.3"
-  }
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@10.23.0"
 }
